@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>销售数据分析看板</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif;background:#f0f2f7;color:#333;font-size:14px}
+
+/* ─── Header ─── */
+.header{background:linear-gradient(135deg,#1a73e8 0%,#0d47a1 100%);color:#fff;padding:14px 28px;display:flex;align-items:center;gap:16px;box-shadow:0 2px 10px rgba(0,0,0,.25);position:sticky;top:0;z-index:200}
+.header h1{font-size:19px;font-weight:700;letter-spacing:.3px}
+.header .filter-group{margin-left:auto;display:flex;align-items:center;gap:10px}
+.header label.txt{font-size:13px;opacity:.85;white-space:nowrap}
+.header select{padding:5px 10px;border:1px solid rgba(255,255,255,.4);border-radius:6px;background:rgba(255,255,255,.18);color:#fff;font-size:13px;cursor:pointer;outline:none}
+.header select option{background:#1557b0;color:#fff}
+
+/* ─── Container ─── */
+.container{max-width:1440px;margin:0 auto;padding:20px 24px 40px}
+
+/* ─── Upload ─── */
+.upload-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+.upload-card{background:#fff;border-radius:12px;padding:22px 20px 18px;box-shadow:0 1px 5px rgba(0,0,0,.08);border:2px dashed #c9d3e6;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;transition:border-color .2s,box-shadow .2s;text-align:center}
+.upload-card:hover{border-color:#1a73e8;box-shadow:0 2px 10px rgba(26,115,232,.12)}
+.upload-card.loaded{border:2px solid #34a853}
+.upload-card .up-icon{font-size:34px;line-height:1}
+.upload-card h3{font-size:15px;font-weight:600;color:#333;margin-top:2px}
+.upload-card .up-hint{font-size:12px;color:#999}
+.upload-card .up-file{font-size:12px;color:#34a853;font-weight:600;margin-top:4px;min-height:18px}
+.upload-btn{display:inline-block;margin-top:8px;padding:7px 22px;background:#1a73e8;color:#fff;border-radius:7px;font-size:13px;font-weight:500;transition:background .2s}
+.upload-btn:hover{background:#1260c4}
+input[type=file]{display:none}
+
+/* ─── Overview Cards ─── */
+.cards-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.card{background:#fff;border-radius:12px;padding:20px 20px 16px;box-shadow:0 1px 5px rgba(0,0,0,.08);border-left:4px solid #1a73e8}
+.card:nth-child(2){border-color:#e8711a}
+.card:nth-child(3){border-color:#34a853}
+.card:nth-child(4){border-color:#9334e8}
+.card .c-label{font-size:12px;color:#888;margin-bottom:8px;font-weight:500}
+.card .c-value{font-size:30px;font-weight:800;color:#1a73e8;line-height:1.1}
+.card:nth-child(2) .c-value{color:#e8711a}
+.card:nth-child(3) .c-value{color:#34a853}
+.card:nth-child(4) .c-value{color:#9334e8}
+.card .c-unit{font-size:12px;color:#bbb;margin-top:5px}
+
+/* ─── Section ─── */
+.section{background:#fff;border-radius:12px;padding:20px 22px;box-shadow:0 1px 5px rgba(0,0,0,.08);margin-bottom:20px}
+.section-title{font-size:15px;font-weight:700;color:#1a1a2e;margin-bottom:16px;padding-bottom:12px;border-bottom:2px solid #f0f2f7;display:flex;align-items:center;gap:6px}
+
+/* ─── Chart ─── */
+.chart-wrap{position:relative;height:340px}
+
+/* ─── Autocomplete ─── */
+.ac-wrap{position:relative}
+.ac-input{width:100%;padding:10px 16px;border:1.5px solid #d0d7e8;border-radius:8px;font-size:14px;outline:none;transition:border-color .2s;font-family:inherit}
+.ac-input:focus{border-color:#1a73e8}
+.ac-input::placeholder{color:#bbb}
+.ac-drop{position:absolute;top:calc(100% + 4px);left:0;right:0;background:#fff;border:1px solid #d0d7e8;border-radius:8px;box-shadow:0 4px 20px rgba(0,0,0,.12);max-height:260px;overflow-y:auto;z-index:300;display:none}
+.ac-item{padding:9px 14px;cursor:pointer;font-size:13px;color:#333;display:flex;align-items:center;gap:8px;transition:background .1s}
+.ac-item:hover{background:#f0f4ff}
+.ac-badge{font-size:10px;padding:1px 5px;border-radius:3px;font-weight:700;white-space:nowrap}
+.ac-cus{background:#dbeafe;color:#1d4ed8}
+.ac-brd{background:#dcfce7;color:#166534}
+.ac-prd{background:#fef3c7;color:#92400e}
+
+/* ─── Tags ─── */
+.tags-wrap{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px;min-height:10px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:4px 10px 4px 8px;border-radius:20px;font-size:12px;font-weight:600}
+.tag.cus{background:#dbeafe;color:#1d4ed8}
+.tag.brd{background:#dcfce7;color:#166534}
+.tag.prd{background:#fef3c7;color:#92400e}
+.tag-x{cursor:pointer;font-size:15px;line-height:1;opacity:.6;margin-left:2px}
+.tag-x:hover{opacity:1}
+
+/* ─── Buttons ─── */
+.btn{padding:10px 26px;background:#1a73e8;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;transition:background .2s;font-family:inherit}
+.btn:hover{background:#1260c4}
+.btn-sm{padding:5px 12px;background:#f0f2f7;color:#555;border:none;border-radius:6px;font-size:12px;cursor:pointer;transition:background .2s;font-family:inherit}
+.btn-sm:hover{background:#e0e4ef}
+
+/* ─── Metric tabs ─── */
+.metric-tabs{display:flex}
+.metric-btn{padding:5px 14px;border:1px solid #d0d7e8;border-right:none;background:#fff;font-size:12px;color:#666;cursor:pointer;font-family:inherit;transition:background .15s}
+.metric-btn:first-child{border-radius:6px 0 0 6px}
+.metric-btn:last-child{border-radius:0 6px 6px 0;border-right:1px solid #d0d7e8}
+.metric-btn.active{background:#1a73e8;color:#fff;border-color:#1a73e8}
+
+/* ─── Main tabs ─── */
+.tabs{display:flex;border-bottom:2px solid #f0f2f7;margin-bottom:0}
+.tab-btn{padding:8px 22px;background:none;border:none;font-size:14px;font-weight:500;color:#888;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .18s;font-family:inherit}
+.tab-btn.active{color:#1a73e8;border-bottom-color:#1a73e8;font-weight:700}
+
+/* ─── Filter row ─── */
+.filter-row{display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap}
+.filter-row input,.filter-row select{padding:7px 12px;border:1.5px solid #d0d7e8;border-radius:7px;font-size:13px;outline:none;font-family:inherit;transition:border-color .2s}
+.filter-row input:focus,.filter-row select:focus{border-color:#1a73e8}
+.filter-row label{font-size:13px;color:#666;white-space:nowrap}
+
+/* ─── Tables ─── */
+.tbl-wrap{overflow-x:auto}
+table.dt{width:100%;border-collapse:collapse;font-size:13px}
+table.dt th{background:#f5f7fc;padding:8px 12px;text-align:left;font-weight:600;color:#555;border-bottom:2px solid #e8ecf5;white-space:nowrap}
+table.dt th.grp{text-align:center;background:#eef2fb;font-size:11px;border-bottom:1px solid #d4daee;letter-spacing:.3px}
+table.dt td{padding:7px 12px;border-bottom:1px solid #f0f2f7;color:#444}
+table.dt tr:hover td{background:#f8f9fd}
+table.dt tr:last-child td{border-bottom:none}
+table.dt td.num,table.dt th.num{text-align:right}
+table.dt th.sth{cursor:pointer;user-select:none}
+table.dt th.sth:hover{background:#eaecf5}
+table.dt th.sth.sa::after{content:' ▲';font-size:10px}
+table.dt th.sth.sd::after{content:' ▼';font-size:10px}
+
+/* ─── Search results ─── */
+.sr-group{border:1px solid #e4e8f5;border-radius:10px;margin-bottom:14px;overflow:hidden}
+.sr-head{background:#f5f7fc;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.sr-name{font-size:15px;font-weight:700;color:#1a1a2e}
+.sr-tag{font-size:11px;color:#999;font-weight:normal}
+.sr-stat{font-size:12px;color:#888}
+.sr-stat strong{color:#1a73e8;font-weight:700}
+.sr-body{padding:14px 16px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sr-sub{font-size:11px;font-weight:700;color:#888;margin-bottom:7px;text-transform:uppercase;letter-spacing:.4px}
+
+/* ─── Brand sections (alerts) ─── */
+.brand-section{margin-bottom:20px;border:1px solid #e4e8f5;border-radius:12px;overflow:hidden}
+.brand-hdr{background:linear-gradient(90deg,#1a73e8,#4f9ef5);color:#fff;padding:10px 18px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
+.brand-body{padding:14px 16px}
+.alert-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.abox{border-radius:10px;padding:14px}
+.abox.green{background:#f0fdf4;border:1px solid #86efac}
+.abox.red{background:#fff7f7;border:1px solid #fca5a5}
+.abox.amber{background:#fffbeb;border:1px solid #fcd34d}
+.abox .a-title{font-size:13px;font-weight:700;margin-bottom:10px}
+.abox.green .a-title{color:#16a34a}
+.abox.red   .a-title{color:#dc2626}
+.abox.amber .a-title{color:#b45309}
+.f-input{padding:5px 10px;border:1px solid #d0d7e8;border-radius:6px;font-size:12px;outline:none;margin-bottom:8px;font-family:inherit;width:100%;max-width:220px;display:block}
+.f-input:focus{border-color:#1a73e8}
+
+/* ─── Tags ─── */
+.tag-up{color:#16a34a;font-weight:700}
+.tag-down{color:#dc2626;font-weight:700}
+
+/* ─── Empty ─── */
+.empty{text-align:center;padding:36px 20px;color:#bbb;font-size:13px}
+
+/* ─── Responsive ─── */
+@media(max-width:900px){
+  .cards-grid{grid-template-columns:repeat(2,1fr)}
+  .upload-grid{grid-template-columns:1fr}
+  .alert-grid{grid-template-columns:1fr}
+  .sr-body{grid-template-columns:1fr}
+}
+@media(max-width:600px){.cards-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📊 销售数据分析看板</h1>
+  <div class="filter-group">
+    <label class="txt">产品人员：</label>
+    <select id="selPersonnel" onchange="onPersonnelChange()"><option value="萧婉柔">萧婉柔</option></select>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- Upload -->
+  <div class="upload-grid">
+    <label class="upload-card" id="uc-curr" for="fc-curr">
+      <div class="up-icon">📂</div><h3>今年数据</h3>
+      <div class="up-hint">点击选择 Excel 文件（.xlsx / .xls）</div>
+      <div class="up-file" id="fn-curr"></div>
+      <span class="upload-btn">选择文件</span>
+      <input type="file" id="fc-curr" accept=".xlsx,.xls" onchange="handleFile(event,'curr')">
+    </label>
+    <label class="upload-card" id="uc-last" for="fc-last">
+      <div class="up-icon">📁</div>
+      <h3>去年数据 <span style="font-size:12px;color:#aaa;font-weight:normal">（可选，用于同比）</span></h3>
+      <div class="up-hint">点击选择 Excel 文件（.xlsx / .xls）</div>
+      <div class="up-file" id="fn-last"></div>
+      <span class="upload-btn">选择文件</span>
+      <input type="file" id="fc-last" accept=".xlsx,.xls" onchange="handleFile(event,'last')">
+    </label>
+  </div>
+
+  <!-- Overview -->
+  <div class="cards-grid" id="overview" style="display:none">
+    <div class="card"><div class="c-label">今年总销售额</div><div class="c-value" id="cv-amt">—</div><div class="c-unit">万元（含税）</div></div>
+    <div class="card"><div class="c-label">今年总出库数量</div><div class="c-value" id="cv-qty">—</div><div class="c-unit">㎡</div></div>
+    <div class="card"><div class="c-label">客户数</div><div class="c-value" id="cv-cus">—</div><div class="c-unit">个有效客户</div></div>
+    <div class="card"><div class="c-label">品牌数</div><div class="c-value" id="cv-brd">—</div><div class="c-unit">个品牌</div></div>
+  </div>
+
+  <!-- Trend -->
+  <div class="section" id="sec-trend" style="display:none">
+    <div class="section-title">📈 月度销售趋势</div>
+    <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+  </div>
+
+  <!-- Search -->
+  <div class="section" id="sec-search" style="display:none">
+    <div class="section-title">🔍 快速查询（拜访前查客户 / 品牌 / 产品）</div>
+    <div class="ac-wrap" id="acWrap">
+      <input type="text" class="ac-input" id="searchInput" autocomplete="off"
+             placeholder="输入客户、品牌或产品名称，从下拉中选择（可多选）…"
+             oninput="onAcInput()">
+      <div class="ac-drop" id="acDrop"></div>
+    </div>
+    <div class="tags-wrap" id="searchTags"></div>
+    <div id="searchResults"><div class="empty">请从上方选择搜索条件</div></div>
+  </div>
+
+  <!-- YoY -->
+  <div class="section" id="sec-yoy" style="display:none">
+    <div class="section-title">📊 同比分析</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+      <div class="tabs" style="border-bottom:none">
+        <button class="tab-btn active" onclick="switchTab('cus')">按客户</button>
+        <button class="tab-btn" onclick="switchTab('brd')">按品牌</button>
+      </div>
+      <div class="metric-tabs">
+        <button class="metric-btn active" onclick="switchMetric('cumul')">累计同比</button>
+        <button class="metric-btn" onclick="switchMetric('latest')">当月同比</button>
+        <button class="metric-btn" onclick="switchMetric('avg')">月均同比</button>
+      </div>
+    </div>
+    <div class="filter-row">
+      <input type="text" id="yoySearch" placeholder="搜索客户/品牌名称…" oninput="renderYoY()" style="flex:1;min-width:180px">
+      <label id="yoyBrdLbl" style="display:none">品牌：</label>
+      <select id="yoyBrdSel" style="display:none" onchange="renderYoY()">
+        <option value="">全部品牌</option>
+      </select>
+    </div>
+    <div id="yoy-content"></div>
+  </div>
+
+  <!-- Alerts -->
+  <div class="section" id="sec-alerts" style="display:none">
+    <div class="section-title">⚠️ 异常预警</div>
+    <div id="alerts-content"></div>
+  </div>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+const S = {
+  curr: [], last: [],
+  personnel: '萧婉柔',
+  personnelList: [],
+  trendChart: null,
+  tab: 'cus',
+  metric: 'cumul',
+  searchTags: [],
+};
+
+let acSuggestions = [];
+let acMatches = [];
+
+const C = {
+  cus:'客户名称', ind:'行业', brd:'品牌名称',
+  code:'产品编码', prd:'产品名称', per:'产品人员',
+  qty:'出库数量', amt:'本币金额(含税)', date:'出库日期',
+};
+
+// ═══════════════════════════════════════════════
+//  FILE PARSING
+// ═══════════════════════════════════════════════
+function handleFile(e, which) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = new Uint8Array(ev.target.result);
+      const wb   = XLSX.read(data, {type:'array', cellDates:true});
+      const ws   = wb.Sheets['出库明细'];
+      if (!ws) { alert(`未找到"出库明细"工作表！\n当前工作表：${wb.SheetNames.join('、')}`); return; }
+      const raw = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+      if (raw.length < 3) { alert('数据行不足，请检查文件'); return; }
+      const headers = raw[1].map(h => String(h).trim());
+      const rows = [];
+      for (let i = 2; i < raw.length; i++) {
+        const arr = raw[i];
+        if (!arr || arr.every(v => v==='' || v==null)) continue;
+        const obj = {};
+        headers.forEach((h, j) => { obj[h] = arr[j]; });
+        rows.push(obj);
+      }
+      if (which === 'curr') {
+        S.curr = rows;
+        document.getElementById('fn-curr').textContent = `✅ ${file.name}（${rows.length} 行）`;
+        document.getElementById('uc-curr').classList.add('loaded');
+      } else {
+        S.last = rows;
+        document.getElementById('fn-last').textContent = `✅ ${file.name}（${rows.length} 行）`;
+        document.getElementById('uc-last').classList.add('loaded');
+      }
+      rebuildPersonnel();
+      render();
+    } catch (err) { alert('解析出错：' + err.message); console.error(err); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function rebuildPersonnel() {
+  const all = [...S.curr, ...S.last];
+  const set = new Set(all.map(r => String(r[C.per]||'').trim()).filter(Boolean));
+  S.personnelList = Array.from(set).sort();
+  const sel = document.getElementById('selPersonnel');
+  const cur = sel.value;
+  sel.innerHTML = '';
+  S.personnelList.forEach(p => { const o = document.createElement('option'); o.value = o.textContent = p; sel.appendChild(o); });
+  if (S.personnelList.includes(cur)) { sel.value = cur; S.personnel = cur; }
+  else if (S.personnelList.includes('萧婉柔')) { sel.value = S.personnel = '萧婉柔'; }
+  else if (S.personnelList.length) { sel.value = S.personnel = S.personnelList[0]; }
+}
+
+function onPersonnelChange() {
+  S.personnel = document.getElementById('selPersonnel').value;
+  render();
+}
+
+// ═══════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════
+function toN(v) {
+  if (v==null||v==='') return 0;
+  const n = parseFloat(String(v).replace(/,/g,''));
+  return isNaN(n) ? 0 : n;
+}
+function parseDate(v) {
+  if (!v) return null;
+  if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+  if (typeof v==='number') { const d=new Date(Math.round((v-25569)*86400000)); return isNaN(d.getTime())?null:d; }
+  if (typeof v==='string'&&v.trim()) { const d=new Date(v.trim().replace(/\//g,'-')); return isNaN(d.getTime())?null:d; }
+  return null;
+}
+function getYM(v) {
+  const d = parseDate(v);
+  if (!d) return null;
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+function getYear(v) { const d=parseDate(v); return d?d.getFullYear():null; }
+
+function fmtW(v)  { return (v/10000).toFixed(2); }
+function fmtWu(v) { return fmtW(v)+' 万'; }
+function fmtQ(v)  { return Math.round(v).toLocaleString('zh-CN'); }
+function fmtP(v)  { if(!isFinite(v)) return 'N/A'; return (v>=0?'+':'')+v.toFixed(1)+'%'; }
+
+function filterPer(rows) {
+  return rows.filter(r => String(r[C.per]||'').trim()===S.personnel);
+}
+
+function pctHtml(p) {
+  if (p===null||p===undefined) return '<span style="color:#aaa">—</span>';
+  return `<span class="${p>=0?'tag-up':'tag-down'}">${fmtP(p)}</span>`;
+}
+
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function dash() { return '<span style="color:#ddd">—</span>'; }
+
+// ═══════════════════════════════════════════════
+//  AGGREGATION
+// ═══════════════════════════════════════════════
+function aggMonth(rows) {
+  const m = {};
+  rows.forEach(r => {
+    const k = getYM(r[C.date]); if (!k) return;
+    if (!m[k]) m[k]={amt:0,qty:0};
+    m[k].amt+=toN(r[C.amt]); m[k].qty+=toN(r[C.qty]);
+  });
+  return m;
+}
+
+function aggKey(rows, fn) {
+  const m = {};
+  rows.forEach(r => {
+    const k = fn(r); if (!k) return;
+    if (!m[k]) m[k]={amt:0,qty:0,months:new Set()};
+    m[k].amt+=toN(r[C.amt]); m[k].qty+=toN(r[C.qty]);
+    const ym=getYM(r[C.date]); if(ym) m[k].months.add(ym);
+  });
+  return m;
+}
+
+function buildMonthRange(fromYM, toYM) {
+  const range=[];
+  let [y,m]=fromYM.split('-').map(Number);
+  const [ey,em]=toYM.split('-').map(Number);
+  while(y<ey||(y===ey&&m<=em)){
+    range.push(`${y}-${String(m).padStart(2,'0')}`);
+    if(++m>12){m=1;y++;}
+  }
+  return range;
+}
+
+// ═══════════════════════════════════════════════
+//  YoY HELPERS
+// ═══════════════════════════════════════════════
+function getGlobalInfo() {
+  const curr = filterPer(S.curr);
+  const months = [...new Set(curr.map(r=>getYM(r[C.date])).filter(Boolean))].sort();
+  if (!months.length) return null;
+  const minM=months[0], maxM=months[months.length-1];
+  const shiftM = ym => { const [y,m]=ym.split('-'); return `${+y-1}-${m}`; };
+  const nM = buildMonthRange(minM, maxM).length;
+  const ml = ym => parseInt(ym.split('-')[1])+'月';
+  return {
+    minM, maxM,
+    lMinM:shiftM(minM), lMaxM:shiftM(maxM),
+    latestM:maxM, lLatestM:shiftM(maxM),
+    nM,
+    periodLabel: minM===maxM ? ml(minM) : `${ml(minM)}~${ml(maxM)}`,
+    latestLabel: ml(maxM),
+    lLatestLabel: ml(shiftM(maxM)),
+  };
+}
+
+function sumRange(rows, from, to) {
+  let amt=0, qty=0;
+  rows.forEach(r => {
+    const ym=getYM(r[C.date]);
+    if(ym&&ym>=from&&ym<=to){ amt+=toN(r[C.amt]); qty+=toN(r[C.qty]); }
+  });
+  return {amt,qty};
+}
+
+function compute3(currRows, lastRows, info) {
+  const cCum = sumRange(currRows, info.minM, info.maxM);
+  const lCum = sumRange(lastRows, info.lMinM, info.lMaxM);
+  const cLat = sumRange(currRows, info.latestM, info.latestM);
+  const lLat = sumRange(lastRows, info.lLatestM, info.lLatestM);
+  const cAvg = {amt:cCum.amt/info.nM, qty:cCum.qty/info.nM};
+  const lAvg = {amt:lCum.amt/info.nM, qty:lCum.qty/info.nM};
+  return {cumul:{c:cCum,l:lCum}, latest:{c:cLat,l:lLat}, avg:{c:cAvg,l:lAvg}};
+}
+
+function pct(a, b) { return b>0 ? (a-b)/b*100 : null; }
+
+// ═══════════════════════════════════════════════
+//  RENDER ORCHESTRATOR
+// ═══════════════════════════════════════════════
+function render() {
+  if (!S.curr.length) return;
+  const curr = filterPer(S.curr);
+  const last  = filterPer(S.last);
+  const hasLast = last.length > 0;
+
+  ['overview','sec-trend','sec-search','sec-alerts'].forEach(id => {
+    document.getElementById(id).style.display = '';
+  });
+  document.getElementById('sec-yoy').style.display = hasLast ? '' : 'none';
+
+  buildAcSuggestions();
+  populateYoYBrds();
+  renderCards(curr);
+  renderTrend(curr, last);
+  if (hasLast) renderYoY();
+  renderAlerts(curr, last);
+  if (S.searchTags.length) runSearch();
+}
+
+// ═══════════════════════════════════════════════
+//  OVERVIEW CARDS
+// ═══════════════════════════════════════════════
+function renderCards(curr) {
+  const amt = curr.reduce((s,r)=>s+toN(r[C.amt]),0);
+  const qty = curr.reduce((s,r)=>s+toN(r[C.qty]),0);
+  const cus = new Set(curr.map(r=>String(r[C.cus]||'').trim()).filter(Boolean));
+  const brd = new Set(curr.map(r=>String(r[C.brd]||'').trim()).filter(Boolean));
+  document.getElementById('cv-amt').textContent = fmtW(amt);
+  document.getElementById('cv-qty').textContent = fmtQ(qty);
+  document.getElementById('cv-cus').textContent = cus.size;
+  document.getElementById('cv-brd').textContent = brd.size;
+}
+
+// ═══════════════════════════════════════════════
+//  TREND CHART
+// ═══════════════════════════════════════════════
+function renderTrend(curr, last) {
+  const MONS=['01','02','03','04','05','06','07','08','09','10','11','12'];
+  const labels = MONS.map(m=>parseInt(m)+'月');
+  const currYears=[...new Set(curr.map(r=>getYear(r[C.date])).filter(Boolean))];
+  const lastYears=[...new Set(last.map(r=>getYear(r[C.date])).filter(Boolean))];
+  const cy=currYears.length?Math.max(...currYears):new Date().getFullYear();
+  const ly=lastYears.length?Math.max(...lastYears):cy-1;
+  const cm=aggMonth(curr), lm=aggMonth(last);
+  const ca=MONS.map(m=>(cm[`${cy}-${m}`]?.amt||0)/10000);
+  const la=MONS.map(m=>(lm[`${ly}-${m}`]?.amt||0)/10000);
+  const cq=MONS.map(m=>cm[`${cy}-${m}`]?.qty||0);
+  const lq=MONS.map(m=>lm[`${ly}-${m}`]?.qty||0);
+
+  const datasets=[{
+    type:'bar',label:`${cy}年 销售额(万元)`,data:ca,
+    backgroundColor:'rgba(26,115,232,0.82)',borderColor:'#1a73e8',borderWidth:1,
+    yAxisID:'yA',order:3,
+  }];
+  if(last.length){
+    datasets.push({type:'bar',label:`${ly}年 销售额(万元)`,data:la,
+      backgroundColor:'rgba(26,115,232,0.22)',borderColor:'rgba(26,115,232,0.5)',borderWidth:1,
+      yAxisID:'yA',order:4});
+    datasets.push({type:'line',label:`${ly}年 数量(㎡)`,data:lq,
+      borderColor:'#bbb',backgroundColor:'transparent',
+      pointRadius:3,borderWidth:1.5,borderDash:[5,3],tension:0.3,yAxisID:'yQ',order:2});
+  }
+  datasets.push({type:'line',label:`${cy}年 数量(㎡)`,data:cq,
+    borderColor:'#e8711a',backgroundColor:'transparent',
+    pointRadius:4,pointBackgroundColor:'#e8711a',borderWidth:2.2,tension:0.3,yAxisID:'yQ',order:1});
+
+  if(S.trendChart){S.trendChart.destroy();S.trendChart=null;}
+  const ctx=document.getElementById('trendChart').getContext('2d');
+  S.trendChart=new Chart(ctx,{
+    data:{labels,datasets},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{position:'top',labels:{font:{size:12},boxWidth:14}},
+        tooltip:{callbacks:{label:ctx=>{
+          const v=ctx.parsed.y;
+          return ctx.dataset.label.includes('销售额')
+            ?`  ${ctx.dataset.label}: ${v.toFixed(2)} 万元`
+            :`  ${ctx.dataset.label}: ${Math.round(v).toLocaleString()} ㎡`;
+        }}}
+      },
+      scales:{
+        yA:{type:'linear',position:'left',
+          title:{display:true,text:'销售额（万元）',font:{size:12}},
+          grid:{color:'rgba(0,0,0,0.05)'},
+          ticks:{callback:v=>v+'万'}},
+        yQ:{type:'linear',position:'right',
+          title:{display:true,text:'数量（㎡）',font:{size:12}},
+          grid:{drawOnChartArea:false},
+          ticks:{callback:v=>Math.round(v).toLocaleString()}},
+      },
+    },
+  });
+}
+
+// ═══════════════════════════════════════════════
+//  AUTOCOMPLETE & SEARCH TAGS
+// ═══════════════════════════════════════════════
+function buildAcSuggestions() {
+  const curr = filterPer(S.curr);
+  const seen = new Set();
+  acSuggestions = [];
+  curr.forEach(r => {
+    [['cus',C.cus],['brd',C.brd],['prd',C.prd]].forEach(([type,col]) => {
+      const val = String(r[col]||'').trim();
+      const key = `${type}:${val}`;
+      if (val && !seen.has(key)) { seen.add(key); acSuggestions.push({type,val}); }
+    });
+  });
+}
+
+function onAcInput() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const dd = document.getElementById('acDrop');
+  if (!q) { dd.style.display='none'; return; }
+  const selected = new Set(S.searchTags.map(t=>`${t.type}:${t.val}`));
+  acMatches = acSuggestions
+    .filter(s => s.val.toLowerCase().includes(q) && !selected.has(`${s.type}:${s.val}`))
+    .slice(0, 25);
+  if (!acMatches.length) { dd.style.display='none'; return; }
+  const tl={cus:'客户',brd:'品牌',prd:'产品'};
+  const tc={cus:'ac-cus',brd:'ac-brd',prd:'ac-prd'};
+  dd.innerHTML = acMatches.map((s,i)=>
+    `<div class="ac-item" onmousedown="event.preventDefault()" onclick="addTagByIdx(${i})">
+      <span class="ac-badge ${tc[s.type]}">${tl[s.type]}</span>
+      <span>${esc(s.val)}</span>
+    </div>`
+  ).join('');
+  dd.style.display='block';
+}
+
+function addTagByIdx(i) {
+  const s = acMatches[i];
+  if (!s) return;
+  if (!S.searchTags.some(t=>t.type===s.type&&t.val===s.val)) {
+    S.searchTags.push({type:s.type, val:s.val});
+  }
+  document.getElementById('searchInput').value='';
+  document.getElementById('acDrop').style.display='none';
+  renderSearchTags();
+  runSearch();
+}
+
+function removeTag(idx) {
+  S.searchTags.splice(idx,1);
+  renderSearchTags();
+  if (S.searchTags.length) runSearch();
+  else document.getElementById('searchResults').innerHTML='<div class="empty">请从上方选择搜索条件</div>';
+}
+
+function clearAllTags() {
+  S.searchTags=[];
+  renderSearchTags();
+  document.getElementById('searchResults').innerHTML='<div class="empty">请从上方选择搜索条件</div>';
+}
+
+function renderSearchTags() {
+  const wrap = document.getElementById('searchTags');
+  wrap.innerHTML='';
+  if (!S.searchTags.length) return;
+  const tl={cus:'客户',brd:'品牌',prd:'产品'};
+  const tc={cus:'cus',brd:'brd',prd:'prd'};
+  S.searchTags.forEach((t,i) => {
+    const span = document.createElement('span');
+    span.className=`tag ${tc[t.type]}`;
+    span.innerHTML=`<span class="ac-badge" style="font-size:9px">${tl[t.type]}</span> ${esc(t.val)} <span class="tag-x" onclick="removeTag(${i})">×</span>`;
+    wrap.appendChild(span);
+  });
+  const btn=document.createElement('button');
+  btn.className='btn-sm'; btn.textContent='清除全部'; btn.style.marginLeft='4px';
+  btn.onclick=clearAllTags;
+  wrap.appendChild(btn);
+}
+
+// ═══════════════════════════════════════════════
+//  SEARCH RESULTS
+// ═══════════════════════════════════════════════
+function runSearch() {
+  const box = document.getElementById('searchResults');
+  if (!S.searchTags.length) { box.innerHTML='<div class="empty">请从上方选择搜索条件</div>'; return; }
+
+  const curr = filterPer(S.curr);
+  const last  = filterPer(S.last);
+  const info  = getGlobalInfo();
+  const hasLast = last.length>0 && info;
+
+  const matchRow = r => S.searchTags.some(t => {
+    if(t.type==='cus') return String(r[C.cus]||'').trim()===t.val;
+    if(t.type==='brd') return String(r[C.brd]||'').trim()===t.val;
+    if(t.type==='prd') return String(r[C.prd]||'').trim()===t.val;
+    return false;
+  });
+
+  const matched     = curr.filter(matchRow);
+  const matchedLast = last.filter(matchRow);
+
+  if (!matched.length) { box.innerHTML='<div class="empty">未找到匹配数据</div>'; return; }
+
+  // Group by customer
+  const byCus = {};
+  matched.forEach(r => {
+    const k=String(r[C.cus]||'').trim()||'（未知客户）';
+    if(!byCus[k]) byCus[k]={rows:[],lastRows:[]};
+    byCus[k].rows.push(r);
+  });
+  matchedLast.forEach(r => {
+    const k=String(r[C.cus]||'').trim();
+    if(byCus[k]) byCus[k].lastRows.push(r);
+  });
+
+  const sorted=Object.entries(byCus).sort((a,b)=>
+    b[1].rows.reduce((s,r)=>s+toN(r[C.amt]),0)-a[1].rows.reduce((s,r)=>s+toN(r[C.amt]),0)
+  );
+
+  let html=`<div style="margin-bottom:12px;color:#888;font-size:12px">
+    匹配 <strong style="color:#1a73e8">${matched.length}</strong> 条记录，
+    <strong style="color:#1a73e8">${sorted.length}</strong> 个客户
+  </div>`;
+
+  sorted.forEach(([cus, d]) => {
+    const rows=d.rows, lastRows=d.lastRows;
+    const ind=(rows.find(r=>r[C.ind])||{})[C.ind]||'';
+    const ta=rows.reduce((s,r)=>s+toN(r[C.amt]),0);
+    const tq=rows.reduce((s,r)=>s+toN(r[C.qty]),0);
+    const m3 = hasLast ? compute3(rows, lastRows, info) : null;
+
+    // Product map
+    const pmap={};
+    rows.forEach(r=>{
+      const k=`${String(r[C.brd]||'').trim()}|||${String(r[C.prd]||'').trim()}`;
+      if(!pmap[k]) pmap[k]={brd:String(r[C.brd]||'').trim(),prd:String(r[C.prd]||'').trim(),amt:0,qty:0};
+      pmap[k].amt+=toN(r[C.amt]); pmap[k].qty+=toN(r[C.qty]);
+    });
+    const prods=Object.values(pmap).sort((a,b)=>b.amt-a.amt);
+
+    const mkYoYTbl = (isAmt) => {
+      const u = isAmt ? '万' : '㎡';
+      const fmt = isAmt ? v=>fmtW(v) : v=>fmtQ(v);
+      const cv = (metric, which) => {
+        if (!m3) return isAmt ? ta/10000 : tq;
+        const d = m3[metric][which];
+        return isAmt ? d.amt/10000 : d.qty;
+      };
+      const rows3 = hasLast ? [
+        ['累计同比', 'cumul',  info.periodLabel],
+        [`当月同比`, 'latest', info.latestLabel],
+        ['月均同比', 'avg',    '月均'],
+      ] : [];
+
+      let tbody='';
+      if (hasLast) {
+        rows3.forEach(([lbl, key, period]) => {
+          const cv2=cv(key,'c'), lv2=cv(key,'l');
+          const p=pct(cv2,lv2);
+          tbody+=`<tr>
+            <td>${lbl}<span style="color:#aaa;font-size:11px;margin-left:4px">(${period})</span></td>
+            <td class="num">${fmt(cv2)}</td>
+            <td class="num">${fmt(lv2)}</td>
+            <td class="num">${pctHtml(p)}</td>
+          </tr>`;
+        });
+      } else {
+        tbody=`<tr><td>累计</td><td class="num">${fmt(isAmt?ta/10000:tq)}</td></tr>`;
+      }
+
+      return `<div class="tbl-wrap"><table class="dt">
+        <thead><tr>
+          <th>同比口径</th>
+          <th class="num">今年(${u})</th>
+          ${hasLast?`<th class="num">去年(${u})</th><th class="num">增减</th>`:''}
+        </tr></thead>
+        <tbody>${tbody}</tbody>
+      </table></div>`;
+    };
+
+    html+=`<div class="sr-group">
+      <div class="sr-head">
+        <span class="sr-name">${esc(cus)}${ind?` <span class="sr-tag">[${esc(ind)}]</span>`:''}</span>
+        <span class="sr-stat">今年金额：<strong>${fmtWu(ta)}</strong></span>
+        <span class="sr-stat">今年数量：<strong>${fmtQ(tq)} ㎡</strong></span>
+      </div>
+      <div class="sr-body">
+        <div><div class="sr-sub">金额分析</div>${mkYoYTbl(true)}</div>
+        <div><div class="sr-sub">数量分析（㎡）</div>${mkYoYTbl(false)}</div>
+      </div>
+      <div style="padding:0 16px 14px">
+        <div class="sr-sub" style="margin-bottom:7px">购买产品明细</div>
+        <div class="tbl-wrap"><table class="dt">
+          <thead><tr><th>品牌</th><th>产品名称</th><th class="num">金额(万)</th><th class="num">数量(㎡)</th></tr></thead>
+          <tbody>
+            ${prods.map(p=>`<tr>
+              <td style="white-space:nowrap">${esc(p.brd)}</td>
+              <td title="${esc(p.prd)}" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.prd)}</td>
+              <td class="num">${fmtW(p.amt)}</td>
+              <td class="num">${fmtQ(p.qty)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table></div>
+      </div>
+    </div>`;
+  });
+
+  box.innerHTML = html;
+}
+
+// close dropdown on outside click
+document.addEventListener('click', e => {
+  const wrap=document.getElementById('acWrap');
+  if(wrap&&!wrap.contains(e.target)) document.getElementById('acDrop').style.display='none';
+});
+
+// ═══════════════════════════════════════════════
+//  YoY SECTION
+// ═══════════════════════════════════════════════
+function populateYoYBrds() {
+  const curr=filterPer(S.curr);
+  const brands=[...new Set(curr.map(r=>String(r[C.brd]||'').trim()).filter(Boolean))].sort();
+  const sel=document.getElementById('yoyBrdSel');
+  const cur=sel.value;
+  sel.innerHTML='<option value="">全部品牌</option>';
+  brands.forEach(b=>{ const o=document.createElement('option'); o.value=o.textContent=b; sel.appendChild(o); });
+  if(brands.includes(cur)) sel.value=cur;
+}
+
+function switchTab(tab) {
+  S.tab=tab;
+  document.querySelectorAll('#sec-yoy .tab-btn').forEach((b,i)=>b.classList.toggle('active',(i===0&&tab==='cus')||(i===1&&tab==='brd')));
+  const isCus=tab==='cus';
+  document.getElementById('yoyBrdLbl').style.display=isCus?'':'none';
+  document.getElementById('yoyBrdSel').style.display=isCus?'':'none';
+  renderYoY();
+}
+
+function switchMetric(m) {
+  S.metric=m;
+  document.querySelectorAll('.metric-btn').forEach((b,i)=>b.classList.toggle('active',(i===0&&m==='cumul')||(i===1&&m==='latest')||(i===2&&m==='avg')));
+  renderYoY();
+}
+
+function renderYoY() {
+  const curr=filterPer(S.curr);
+  const last=filterPer(S.last);
+  if(!curr.length||!last.length) return;
+  const info=getGlobalInfo();
+  if(!info) return;
+
+  const isCus=S.tab==='cus';
+  const searchQ=(document.getElementById('yoySearch')?.value||'').toLowerCase().trim();
+  const brdFilt=isCus?(document.getElementById('yoyBrdSel')?.value||''):'';
+
+  document.getElementById('yoyBrdLbl').style.display=isCus?'':'none';
+  document.getElementById('yoyBrdSel').style.display=isCus?'':'none';
+
+  let fCurr=curr, fLast=last;
+  if(brdFilt){
+    fCurr=curr.filter(r=>String(r[C.brd]||'').trim()===brdFilt);
+    fLast=last.filter(r=>String(r[C.brd]||'').trim()===brdFilt);
+  }
+
+  const kFn=isCus?r=>String(r[C.cus]||'').trim():r=>String(r[C.brd]||'').trim();
+  const allKeys=[...new Set([...fCurr.map(kFn),...fLast.map(kFn)].filter(Boolean))];
+
+  const rows=allKeys
+    .map(k=>{
+      const cR=fCurr.filter(r=>kFn(r)===k);
+      const lR=fLast.filter(r=>kFn(r)===k);
+      const m=compute3(cR, lR, info);
+      return {k, m};
+    })
+    .filter(x=>!searchQ||x.k.toLowerCase().includes(searchQ))
+    .sort((a,b)=>b.m[S.metric].c.amt-a.m[S.metric].c.amt);
+
+  const periodSubtitle={
+    cumul:`累计（今年 ${info.periodLabel} vs 去年 ${info.periodLabel}）`,
+    latest:`当月（今年 ${info.latestLabel} vs 去年 ${info.lLatestLabel}）`,
+    avg:`月均（今年周期共 ${info.nM} 个月）`,
+  }[S.metric];
+
+  const col=isCus?'客户名称':'品牌名称';
+  const content=document.getElementById('yoy-content');
+  if(!rows.length){content.innerHTML='<div class="empty">暂无数据</div>';return;}
+
+  content.innerHTML=`
+    <div style="font-size:12px;color:#888;margin-bottom:10px">📅 ${periodSubtitle}</div>
+    <div class="tbl-wrap"><table class="dt">
+      <thead>
+        <tr>
+          <th rowspan="2" style="vertical-align:middle;min-width:120px">${col}</th>
+          <th colspan="3" class="grp">金额</th>
+          <th colspan="3" class="grp">数量（㎡）</th>
+        </tr>
+        <tr>
+          <th class="num sth" onclick="sortYoY(this,1)" data-dir="">今年(万)</th>
+          <th class="num sth" onclick="sortYoY(this,2)" data-dir="">去年(万)</th>
+          <th class="num sth" onclick="sortYoY(this,3)" data-dir="">增减</th>
+          <th class="num sth" onclick="sortYoY(this,4)" data-dir="">今年(㎡)</th>
+          <th class="num sth" onclick="sortYoY(this,5)" data-dir="">去年(㎡)</th>
+          <th class="num sth" onclick="sortYoY(this,6)" data-dir="">增减</th>
+        </tr>
+      </thead>
+      <tbody id="yoyTbody">
+        ${rows.map(r=>{
+          const d=r.m[S.metric];
+          const ca=d.c.amt/10000, la=d.l.amt/10000;
+          const cq=d.c.qty, lq=d.l.qty;
+          const pa=pct(ca,la), pq=pct(cq,lq);
+          return `<tr>
+            <td>${esc(r.k)}</td>
+            <td class="num" data-v="${ca}">${ca.toFixed(2)}</td>
+            <td class="num" data-v="${la}">${la.toFixed(2)}</td>
+            <td class="num" data-v="${pa??''}">${pctHtml(pa)}</td>
+            <td class="num" data-v="${cq}">${fmtQ(cq)}</td>
+            <td class="num" data-v="${lq}">${fmtQ(lq)}</td>
+            <td class="num" data-v="${pq??''}">${pctHtml(pq)}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table></div>`;
+}
+
+function sortYoY(th, colIdx) {
+  const tbody=document.getElementById('yoyTbody');
+  if(!tbody) return;
+  const dir=th.dataset.dir==='asc'?-1:1;
+  th.dataset.dir=dir===1?'asc':'desc';
+  th.closest('thead').querySelectorAll('.sth').forEach(h=>{
+    if(h!==th){h.dataset.dir='';h.classList.remove('sa','sd');}
+  });
+  th.classList.toggle('sa',dir===1); th.classList.toggle('sd',dir===-1);
+  const rows=[...tbody.querySelectorAll('tr')];
+  rows.sort((a,b)=>{
+    const av=parseFloat(a.cells[colIdx]?.dataset.v);
+    const bv=parseFloat(b.cells[colIdx]?.dataset.v);
+    if(isNaN(av)&&isNaN(bv)) return 0;
+    if(isNaN(av)) return 1; if(isNaN(bv)) return -1;
+    return (av-bv)*dir;
+  });
+  rows.forEach(r=>tbody.appendChild(r));
+}
+
+// ═══════════════════════════════════════════════
+//  ALERTS  (brand-grouped)
+// ═══════════════════════════════════════════════
+function renderAlerts(curr, last) {
+  const box=document.getElementById('alerts-content');
+  const info=getGlobalInfo();
+  let html='';
+
+  // ── Per-brand sections ──
+  const brands=[...new Set(curr.map(r=>String(r[C.brd]||'').trim()).filter(Boolean))].sort();
+
+  if(last.length && brands.length) {
+    brands.forEach(brd => {
+      const bCurr=curr.filter(r=>String(r[C.brd]||'').trim()===brd);
+      const bLast=last.filter(r=>String(r[C.brd]||'').trim()===brd);
+
+      // Customer YoY within brand
+      const cusSet=new Set([...bCurr,...bLast].map(r=>String(r[C.cus]||'').trim()).filter(Boolean));
+      const yoy=[...cusSet].map(c=>{
+        const ca=bCurr.filter(r=>String(r[C.cus]||'').trim()===c).reduce((s,r)=>s+toN(r[C.amt]),0);
+        const la=bLast.filter(r=>String(r[C.cus]||'').trim()===c).reduce((s,r)=>s+toN(r[C.amt]),0);
+        return {c,ca,la,p:la>0?(ca-la)/la*100:null};
+      }).filter(x=>x.p!==null);
+
+      if(!yoy.length) return;
+      const top10up=[...yoy].sort((a,b)=>b.p-a.p).slice(0,10);
+      const top10dn=[...yoy].sort((a,b)=>a.p-b.p).slice(0,10);
+      const bid=brd.replace(/\W/g,'_');
+
+      const mkTbl=(data, isUp, tid)=>`
+        <input class="f-input" placeholder="筛选客户…" oninput="filterTbl(this,'${tid}')">
+        <div class="tbl-wrap"><table class="dt" id="${tid}">
+          <thead><tr>
+            <th class="sth" onclick="sortTbl(this)" data-dir="">客户</th>
+            <th class="num sth" onclick="sortTbl(this)" data-dir="">今年(万)</th>
+            <th class="num sth" onclick="sortTbl(this)" data-dir="">去年(万)</th>
+            <th class="num sth" onclick="sortTbl(this)" data-dir="">${isUp?'增幅':'降幅'}</th>
+          </tr></thead>
+          <tbody>
+            ${data.map(r=>`<tr>
+              <td>${esc(r.c)}</td>
+              <td class="num" data-v="${r.ca}">${fmtW(r.ca)}</td>
+              <td class="num" data-v="${r.la}">${fmtW(r.la)}</td>
+              <td class="num" data-v="${r.p}"><span class="${isUp?'tag-up':'tag-down'}">${fmtP(r.p)}</span></td>
+            </tr>`).join('')}
+          </tbody>
+        </table></div>`;
+
+      html+=`<div class="brand-section">
+        <div class="brand-hdr">🏷 ${esc(brd)}</div>
+        <div class="brand-body">
+          <div class="alert-grid">
+            <div class="abox green">
+              <div class="a-title">🟢 增长前十客户</div>
+              ${mkTbl(top10up,true,`tup_${bid}`)}
+            </div>
+            <div class="abox red">
+              <div class="a-title">🔴 下降前十客户</div>
+              ${mkTbl(top10dn,false,`tdn_${bid}`)}
+            </div>
+          </div>
+        </div>
+      </div>`;
+    });
+  }
+
+  // ── Consecutive inactive customers ──
+  const allYM=[...new Set(curr.map(r=>getYM(r[C.date])).filter(Boolean))].sort();
+  if(allYM.length>=1) {
+    const fullRange=buildMonthRange(allYM[0],allYM[allYM.length-1]);
+    const cusMons={}, cusRows={}, lastCusRows={};
+    curr.forEach(r=>{
+      const c=String(r[C.cus]||'').trim(); const ym=getYM(r[C.date]);
+      if(!c||!ym) return;
+      if(!cusMons[c]) cusMons[c]=new Set();
+      cusMons[c].add(ym);
+      if(!cusRows[c]) cusRows[c]=[];
+      cusRows[c].push(r);
+    });
+    last.forEach(r=>{
+      const c=String(r[C.cus]||'').trim(); if(!c) return;
+      if(!lastCusRows[c]) lastCusRows[c]=[];
+      lastCusRows[c].push(r);
+    });
+
+    const inactive=[];
+    Object.entries(cusMons).forEach(([cus,active])=>{
+      let maxGap=0,cur=0,gStart=-1,bStart=-1,bEnd=-1;
+      fullRange.forEach((m,i)=>{
+        if(!active.has(m)){if(cur===0)gStart=i;cur++;if(cur>maxGap){maxGap=cur;bStart=gStart;bEnd=i;}}
+        else{cur=0;gStart=-1;}
+      });
+      if(maxGap<3) return;
+
+      const cR=cusRows[cus]||[], lR=lastCusRows[cus]||[];
+      const lyAmt=lR.reduce((s,r)=>s+toN(r[C.amt]),0);
+      const lyQty=lR.reduce((s,r)=>s+toN(r[C.qty]),0);
+
+      let cumulAmtP=null, cumulQtyP=null, cumulCA=null, cumulLA=null, cumulCQ=null, cumulLQ=null;
+      if(info&&lR.length){
+        const cs=sumRange(cR,info.minM,info.maxM);
+        const ls=sumRange(lR,info.lMinM,info.lMaxM);
+        cumulCA=cs.amt; cumulLA=ls.amt; cumulCQ=cs.qty; cumulLQ=ls.qty;
+        cumulAmtP=pct(cs.amt,ls.amt); cumulQtyP=pct(cs.qty,ls.qty);
+      }
+
+      inactive.push({
+        cus, maxGap, from:fullRange[bStart], to:fullRange[bEnd],
+        lastOrder:[...active].sort().pop(),
+        lyAmt, lyQty,
+        cumulCA, cumulLA, cumulAmtP,
+        cumulCQ, cumulLQ, cumulQtyP,
+      });
+    });
+    inactive.sort((a,b)=>b.maxGap-a.maxGap);
+
+    const hasLastData=last.length>0&&info;
+    html+=`<div class="abox amber" style="margin-top:4px">
+      <div class="a-title">🟡 今年连续 3 个月以上无订单客户（共 ${inactive.length} 个）</div>
+      ${inactive.length===0
+        ? '<div style="color:#888;font-size:13px;margin-top:6px">暂无异常 ✓</div>'
+        : `<div class="tbl-wrap"><table class="dt">
+          <thead><tr>
+            <th>客户名称</th>
+            <th>断单时段</th>
+            <th class="num">断单月数</th>
+            <th>最近下单</th>
+            <th class="num">去年全年金额(万)</th>
+            <th class="num">去年全年数量(㎡)</th>
+            ${hasLastData?`<th class="num">累计同比金额(${info.periodLabel})</th><th class="num">累计同比数量</th>`:''}
+          </tr></thead>
+          <tbody>
+            ${inactive.map(r=>`<tr>
+              <td>${esc(r.cus)}</td>
+              <td>${r.from} ~ ${r.to}</td>
+              <td class="num" style="color:#b45309;font-weight:700">${r.maxGap} 个月</td>
+              <td>${r.lastOrder}</td>
+              <td class="num">${fmtW(r.lyAmt)}</td>
+              <td class="num">${fmtQ(r.lyQty)}</td>
+              ${hasLastData?`<td class="num">${r.cumulLA>0?pctHtml(r.cumulAmtP)+'<span style="font-size:11px;color:#aaa;margin-left:4px">('+fmtW(r.cumulCA)+'→'+fmtW(r.cumulLA)+')</span>':'<span style="color:#aaa">无去年同期</span>'}</td>
+              <td class="num">${r.cumulLQ>0?pctHtml(r.cumulQtyP)+'<span style="font-size:11px;color:#aaa;margin-left:4px">('+fmtQ(r.cumulCQ)+'→'+fmtQ(r.cumulLQ)+'㎡)</span>':'<span style="color:#aaa">无去年同期</span>'}</td>`:''}
+            </tr>`).join('')}
+          </tbody>
+        </table></div>`}
+    </div>`;
+  }
+
+  box.innerHTML = html || '<div class="empty">导入数据后显示异常预警</div>';
+}
+
+// ═══════════════════════════════════════════════
+//  SORTABLE / FILTERABLE TABLES
+// ═══════════════════════════════════════════════
+function sortTbl(th) {
+  const table=th.closest('table');
+  const tbody=table.querySelector('tbody');
+  if(!tbody) return;
+  const colIdx=[...th.parentElement.children].indexOf(th);
+  const dir=th.dataset.dir==='asc'?-1:1;
+  th.dataset.dir=dir===1?'asc':'desc';
+  table.querySelectorAll('thead .sth').forEach(h=>{
+    if(h!==th){h.dataset.dir='';h.classList.remove('sa','sd');}
+  });
+  th.classList.toggle('sa',dir===1); th.classList.toggle('sd',dir===-1);
+  const rows=[...tbody.querySelectorAll('tr')];
+  rows.sort((a,b)=>{
+    const ac=a.cells[colIdx], bc=b.cells[colIdx];
+    if(!ac||!bc) return 0;
+    const av=ac.dataset.v!==undefined?parseFloat(ac.dataset.v):NaN;
+    const bv=bc.dataset.v!==undefined?parseFloat(bc.dataset.v):NaN;
+    if(!isNaN(av)&&!isNaN(bv)) return (av-bv)*dir;
+    return (ac.textContent.trim()).localeCompare(bc.textContent.trim(),'zh')*dir;
+  });
+  rows.forEach(r=>tbody.appendChild(r));
+}
+
+function filterTbl(input, tblId) {
+  const q=input.value.toLowerCase();
+  const tbl=document.getElementById(tblId);
+  if(!tbl) return;
+  tbl.querySelectorAll('tbody tr').forEach(tr=>{
+    tr.style.display=tr.textContent.toLowerCase().includes(q)?'':'none';
+  });
+}
+</script>
+</body>
+</html>
