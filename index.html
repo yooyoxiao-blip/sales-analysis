@@ -154,7 +154,20 @@ table.dt th.sth.sd::after{content:' ▼';font-size:10px}
   .alert-grid{grid-template-columns:1fr}
   .sr-body{grid-template-columns:1fr}
 }
-@media(max-width:600px){.cards-grid{grid-template-columns:1fr}}
+@media(max-width:600px){
+  .cards-grid{grid-template-columns:1fr}
+  .header{flex-wrap:wrap;padding:10px 14px;gap:6px}
+  .header h1{font-size:16px}
+  .header .filter-group{width:100%;margin-left:0}
+  .container{padding:12px 12px 30px}
+  .section{padding:14px 12px}
+  .section-title{font-size:14px}
+  table.dt td,table.dt th{padding:5px 8px;font-size:12px}
+  .card .c-value{font-size:24px}
+  .metric-btn{padding:5px 10px;font-size:12px}
+  .tab-btn{padding:7px 14px;font-size:13px}
+  .tabs{overflow-x:auto;-webkit-overflow-scrolling:touch}
+}
 </style>
 </head>
 <body>
@@ -169,8 +182,13 @@ table.dt th.sth.sd::after{content:' ▼';font-size:10px}
 
 <div class="container">
 
+  <!-- Preloaded notice (mobile version) -->
+  <div id="preloaded-notice" style="display:none;background:#e8f5e9;border:1px solid #a5d6a7;border-radius:10px;padding:12px 18px;margin-bottom:16px;font-size:13px;color:#2e7d32">
+    <strong>📱 手机版</strong> — 数据已内嵌，无需上传文件。如需更新数据，请在电脑端重新生成。
+  </div>
+
   <!-- Upload -->
-  <div class="upload-grid">
+  <div class="upload-grid" id="upload-grid">
     <label class="upload-card" id="uc-curr" for="fc-curr">
       <div class="up-icon">📂</div><h3>今年数据</h3>
       <div class="up-hint">点击选择 Excel 文件（.xlsx / .xls）</div>
@@ -186,6 +204,11 @@ table.dt th.sth.sd::after{content:' ▼';font-size:10px}
       <span class="upload-btn">选择文件</span>
       <input type="file" id="fc-last" accept=".xlsx,.xls" onchange="handleFile(event,'last')">
     </label>
+  </div>
+
+  <!-- Export button (desktop → mobile) -->
+  <div id="export-row" style="display:none;margin-bottom:16px;text-align:right">
+    <button class="btn" onclick="generateMobileVersion()" style="background:#34a853;font-size:13px;padding:8px 20px">📱 生成手机版</button>
   </div>
 
   <!-- Overview -->
@@ -223,18 +246,39 @@ table.dt th.sth.sd::after{content:' ▼';font-size:10px}
         <button class="tab-btn active" onclick="switchTab('cus')">按客户</button>
         <button class="tab-btn" onclick="switchTab('brd')">按品牌</button>
       </div>
-      <div class="metric-tabs">
-        <button class="metric-btn active" onclick="switchMetric('cumul')">累计同比</button>
-        <button class="metric-btn" onclick="switchMetric('latest')">当月同比</button>
-        <button class="metric-btn" onclick="switchMetric('avg')">月均同比</button>
+      <div class="metric-tabs" id="yoy-view-btns">
+        <button class="metric-btn active" onclick="switchYoYView('amt')">金额</button>
+        <button class="metric-btn" onclick="switchYoYView('qty')">数量</button>
       </div>
     </div>
-    <div class="filter-row">
-      <input type="text" id="yoySearch" placeholder="搜索客户/品牌名称…" oninput="renderYoY()" style="flex:1;min-width:180px">
-      <label id="yoyBrdLbl" style="display:none">品牌：</label>
-      <select id="yoyBrdSel" style="display:none" onchange="renderYoY()">
-        <option value="">全部品牌</option>
-      </select>
+    <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px">
+      <div style="flex:2;min-width:200px;position:relative">
+        <div id="yoyKeyLbl" style="font-size:11px;color:#999;font-weight:600;letter-spacing:.4px;margin-bottom:5px;text-transform:uppercase">客户</div>
+        <input type="text" id="yoyKeyInput" placeholder="输入客户名称筛选…" autocomplete="off"
+          oninput="onYoYKeyInput()"
+          onblur="setTimeout(()=>{const d=document.getElementById('yoyKeyDrop');if(d)d.style.display='none'},150)"
+          style="width:100%;padding:7px 12px;border:1.5px solid #d0d7e8;border-radius:7px;font-size:13px;outline:none;font-family:inherit;transition:border-color .2s;box-sizing:border-box">
+        <div class="ac-drop" id="yoyKeyDrop"></div>
+        <div id="yoyKeyTagsWrap" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;min-height:0"></div>
+      </div>
+      <div id="yoyBrdCol" style="flex:1;min-width:160px;display:none">
+        <div style="font-size:11px;color:#999;font-weight:600;letter-spacing:.4px;margin-bottom:5px;text-transform:uppercase">品牌</div>
+        <select id="yoyBrdSel" onchange="populateYoYPrds();populateYoYKeys();renderYoY()"
+          style="width:100%;padding:7px 12px;border:1.5px solid #d0d7e8;border-radius:7px;font-size:13px;outline:none;font-family:inherit;background:#fff;cursor:pointer;transition:border-color .2s">
+          <option value="">全部品牌</option>
+        </select>
+      </div>
+      <div id="yoyPrdCol" style="flex:1;min-width:160px;display:none">
+        <div style="font-size:11px;color:#999;font-weight:600;letter-spacing:.4px;margin-bottom:5px;text-transform:uppercase">产品</div>
+        <div style="position:relative">
+          <input type="text" id="yoyPrdInput" placeholder="输入产品名筛选…" autocomplete="off"
+            oninput="onYoYPrdInput()"
+            onblur="setTimeout(()=>{const d=document.getElementById('yoyPrdDrop');if(d)d.style.display='none'},150)"
+            style="width:100%;padding:7px 12px;border:1.5px solid #d0d7e8;border-radius:7px;font-size:13px;outline:none;font-family:inherit;transition:border-color .2s;box-sizing:border-box">
+          <div class="ac-drop" id="yoyPrdDrop"></div>
+        </div>
+        <div id="yoyPrdTags" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div>
+      </div>
     </div>
     <div id="yoy-content"></div>
   </div>
@@ -248,6 +292,9 @@ table.dt th.sth.sd::after{content:' ▼';font-size:10px}
 </div>
 
 <script>
+// Cache HTML source at startup (before any DOM changes) for mobile export
+const _ORIGINAL_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
 // ═══════════════════════════════════════════════
 //  STATE
 // ═══════════════════════════════════════════════
@@ -257,12 +304,20 @@ const S = {
   personnelList: [],
   trendChart: null,
   tab: 'cus',
-  metric: 'cumul',
+  yoyView: 'amt',
   searchTags: [],
+  yoyPrdTags: [],
+  yoyKeyTags: [],
+  yoyNotes: {},
+  yoyColors: {},
 };
 
 let acSuggestions = [];
 let acMatches = [];
+let _yoyPrdOptions = [];
+let _yoyKeyOptions = [];
+let _prdTbls = {};
+let _cusDetails = {};
 
 const C = {
   cus:'客户名称', ind:'行业', brd:'品牌名称',
@@ -271,43 +326,113 @@ const C = {
 };
 
 // ═══════════════════════════════════════════════
+//  INDEXED DB — FILE PERSISTENCE
+// ═══════════════════════════════════════════════
+const _DB_NAME = 'sales_analysis_v1';
+const _DB_STORE = 'files';
+
+function _openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(_DB_NAME, 1);
+    req.onupgradeneeded = e => e.target.result.createObjectStore(_DB_STORE);
+    req.onsuccess = e => res(e.target.result);
+    req.onerror   = e => rej(e.target.error);
+  });
+}
+
+async function _saveFile(which, buf, name) {
+  try {
+    const db = await _openDB();
+    await new Promise((res, rej) => {
+      const tx = db.transaction(_DB_STORE, 'readwrite');
+      tx.objectStore(_DB_STORE).put({buf, name}, which);
+      tx.oncomplete = res; tx.onerror = e => rej(e.target.error);
+    });
+  } catch(e) { console.warn('保存文件缓存失败', e); }
+}
+
+async function _clearFile(which) {
+  try {
+    const db = await _openDB();
+    await new Promise((res, rej) => {
+      const tx = db.transaction(_DB_STORE, 'readwrite');
+      tx.objectStore(_DB_STORE).delete(which);
+      tx.oncomplete = res; tx.onerror = e => rej(e.target.error);
+    });
+  } catch(e) {}
+}
+
+async function loadFilesFromDB() {
+  try {
+    const db = await _openDB();
+    for (const which of ['curr', 'last']) {
+      const rec = await new Promise((res, rej) => {
+        const tx = db.transaction(_DB_STORE, 'readonly');
+        const req = tx.objectStore(_DB_STORE).get(which);
+        req.onsuccess = e => res(e.target.result);
+        req.onerror   = e => rej(e.target.error);
+      });
+      if (rec) processFileData(rec.buf, rec.name, which);
+    }
+  } catch(e) { console.warn('读取文件缓存失败', e); }
+}
+
+// ═══════════════════════════════════════════════
 //  FILE PARSING
 // ═══════════════════════════════════════════════
+function processFileData(buf, filename, which) {
+  try {
+    const data = new Uint8Array(buf);
+    const wb   = XLSX.read(data, {type:'array', cellDates:true});
+    const ws   = wb.Sheets['出库明细'];
+    if (!ws) { alert(`未找到"出库明细"工作表！\n当前工作表：${wb.SheetNames.join('、')}`); return; }
+    const raw = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+    if (raw.length < 3) { alert('数据行不足，请检查文件'); return; }
+    const headers = raw[1].map(h => String(h).trim());
+    const rows = [];
+    for (let i = 2; i < raw.length; i++) {
+      const arr = raw[i];
+      if (!arr || arr.every(v => v==='' || v==null)) continue;
+      const obj = {};
+      headers.forEach((h, j) => { obj[h] = arr[j]; });
+      rows.push(obj);
+    }
+    const fnId = which === 'curr' ? 'fn-curr' : 'fn-last';
+    const ucId = which === 'curr' ? 'uc-curr' : 'uc-last';
+    if (which === 'curr') S.curr = rows; else S.last = rows;
+    document.getElementById(fnId).innerHTML =
+      `✅ ${filename}（${rows.length} 行）` +
+      `<span class="clr-cache" onclick="clearCache('${which}');event.preventDefault();event.stopPropagation()"` +
+      ` title="清除缓存，下次需重新上传" style="margin-left:8px;color:#e57373;cursor:pointer;font-size:11px">✕ 清除</span>`;
+    document.getElementById(ucId).classList.add('loaded');
+    rebuildPersonnel();
+    render();
+  } catch (err) { alert('解析出错：' + err.message); console.error(err); }
+}
+
 function handleFile(e, which) {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = ev => {
-    try {
-      const data = new Uint8Array(ev.target.result);
-      const wb   = XLSX.read(data, {type:'array', cellDates:true});
-      const ws   = wb.Sheets['出库明细'];
-      if (!ws) { alert(`未找到"出库明细"工作表！\n当前工作表：${wb.SheetNames.join('、')}`); return; }
-      const raw = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
-      if (raw.length < 3) { alert('数据行不足，请检查文件'); return; }
-      const headers = raw[1].map(h => String(h).trim());
-      const rows = [];
-      for (let i = 2; i < raw.length; i++) {
-        const arr = raw[i];
-        if (!arr || arr.every(v => v==='' || v==null)) continue;
-        const obj = {};
-        headers.forEach((h, j) => { obj[h] = arr[j]; });
-        rows.push(obj);
-      }
-      if (which === 'curr') {
-        S.curr = rows;
-        document.getElementById('fn-curr').textContent = `✅ ${file.name}（${rows.length} 行）`;
-        document.getElementById('uc-curr').classList.add('loaded');
-      } else {
-        S.last = rows;
-        document.getElementById('fn-last').textContent = `✅ ${file.name}（${rows.length} 行）`;
-        document.getElementById('uc-last').classList.add('loaded');
-      }
-      rebuildPersonnel();
-      render();
-    } catch (err) { alert('解析出错：' + err.message); console.error(err); }
+    const buf = ev.target.result;
+    processFileData(buf, file.name, which);
+    _saveFile(which, buf, file.name);
   };
   reader.readAsArrayBuffer(file);
+}
+
+async function clearCache(which) {
+  await _clearFile(which);
+  const fnId = which === 'curr' ? 'fn-curr' : 'fn-last';
+  const ucId = which === 'curr' ? 'uc-curr' : 'uc-last';
+  const fcId = which === 'curr' ? 'fc-curr' : 'fc-last';
+  document.getElementById(fnId).textContent = '';
+  document.getElementById(ucId).classList.remove('loaded');
+  document.getElementById(fcId).value = '';
+  if (which === 'curr') { S.curr = []; } else { S.last = []; }
+  rebuildPersonnel();
+  render();
 }
 
 function rebuildPersonnel() {
@@ -460,6 +585,7 @@ function render() {
     document.getElementById(id).style.display = '';
   });
   document.getElementById('sec-yoy').style.display = hasLast ? '' : 'none';
+  if (!window.__PRELOADED__) document.getElementById('export-row').style.display = '';
 
   buildAcSuggestions();
   populateYoYBrds();
@@ -558,7 +684,11 @@ function buildAcSuggestions() {
     [['cus',C.cus],['brd',C.brd],['prd',C.prd]].forEach(([type,col]) => {
       const val = String(r[col]||'').trim();
       const key = `${type}:${val}`;
-      if (val && !seen.has(key)) { seen.add(key); acSuggestions.push({type,val}); }
+      if (val && !seen.has(key)) {
+        seen.add(key);
+        const code = type==='prd' ? String(r[C.code]||'').trim() : '';
+        acSuggestions.push({type, val, code});
+      }
     });
   });
 }
@@ -638,19 +768,148 @@ function runSearch() {
   const info  = getGlobalInfo();
   const hasLast = last.length>0 && info;
 
-  const matchRow = r => S.searchTags.some(t => {
+  const matchTag = (r, t) => {
     if(t.type==='cus') return String(r[C.cus]||'').trim()===t.val;
     if(t.type==='brd') return String(r[C.brd]||'').trim()===t.val;
-    if(t.type==='prd') return String(r[C.prd]||'').trim()===t.val;
+    if(t.type==='prd') {
+      if(t.code) return String(r[C.code]||'').trim()===t.code;
+      return String(r[C.prd]||'').trim()===t.val;
+    }
     return false;
-  });
+  };
+  const matchRow = r => S.searchTags.some(t => matchTag(r, t));
 
   const matched     = curr.filter(matchRow);
   const matchedLast = last.filter(matchRow);
 
   if (!matched.length) { box.innerHTML='<div class="empty">未找到匹配数据</div>'; return; }
 
-  // Group by customer
+  // shared YoY table builder
+  const mkYoYTbl = (rows, lastRows, ta, tq, isAmt) => {
+    const m3 = hasLast ? compute3(rows, lastRows, info) : null;
+    const u = isAmt ? '万' : '㎡';
+    const fmt = isAmt ? v=>fmtW(v) : v=>fmtQ(v);
+    const cv = (metric, which) => {
+      if (!m3) return isAmt ? ta : tq;
+      const d = m3[metric][which];
+      return isAmt ? d.amt : d.qty;
+    };
+    let tbody='';
+    if (hasLast) {
+      [['累计同比','cumul',info.periodLabel],['当月同比','latest',info.latestLabel],['月均同比','avg','月均']].forEach(([lbl,key,period])=>{
+        const cv2=cv(key,'c'), lv2=cv(key,'l');
+        tbody+=`<tr>
+          <td>${lbl}<span style="color:#aaa;font-size:11px;margin-left:4px">(${period})</span></td>
+          <td class="num">${fmt(cv2)}</td><td class="num">${fmt(lv2)}</td>
+          <td class="num">${pctHtml(pct(cv2,lv2))}</td></tr>`;
+      });
+    } else {
+      tbody=`<tr><td>累计</td><td class="num">${fmt(isAmt?ta:tq)}</td></tr>`;
+    }
+    return `<div class="tbl-wrap"><table class="dt">
+      <thead><tr><th>同比口径</th><th class="num">今年(${u})</th>
+        ${hasLast?`<th class="num">去年(${u})</th><th class="num">增减</th>`:''}
+      </tr></thead><tbody>${tbody}</tbody></table></div>`;
+  };
+
+  const hasCusTags = S.searchTags.some(t => t.type==='cus');
+
+  // ── Brand / product aggregated view ──
+  if (!hasCusTags) {
+    const cusCount = new Set(matched.map(r=>String(r[C.cus]||'').trim()).filter(Boolean)).size;
+    const tl = {brd:'品牌', prd:'产品'};
+    let html = `<div style="margin-bottom:12px;color:#888;font-size:12px">
+      匹配 <strong style="color:#1a73e8">${matched.length}</strong> 条记录，
+      <strong style="color:#1a73e8">${cusCount}</strong> 个客户
+    </div>`;
+
+    if (S.searchTags.length > 1) {
+      const totalTa = matched.reduce((s,r)=>s+toN(r[C.amt]),0);
+      const totalTq = matched.reduce((s,r)=>s+toN(r[C.qty]),0);
+      html += `<div class="sr-group" style="border:2px solid #1a73e8;margin-bottom:16px">
+        <div class="sr-head" style="background:linear-gradient(90deg,#e8f0fe,#f5f8ff)">
+          <span class="sr-name" style="color:#1a73e8">合计（全部 ${S.searchTags.length} 项）</span>
+          <span class="sr-stat">今年金额：<strong>${fmtWu(totalTa)}</strong></span>
+          <span class="sr-stat">今年数量：<strong>${fmtQ(totalTq)} ㎡</strong></span>
+          <span class="sr-stat">${cusCount} 个客户</span>
+        </div>
+        <div class="sr-body">
+          <div><div class="sr-sub">金额分析</div>${mkYoYTbl(matched,matchedLast,totalTa,totalTq,true)}</div>
+          <div><div class="sr-sub">数量分析（㎡）</div>${mkYoYTbl(matched,matchedLast,totalTa,totalTq,false)}</div>
+        </div>
+      </div>`;
+    }
+
+    _prdTbls = {};
+    const brdIds = [];
+    S.searchTags.forEach((tag, idx) => {
+      const rows     = curr.filter(r => matchTag(r, tag));
+      const lastRows = last.filter(r => matchTag(r, tag));
+      const ta = rows.reduce((s,r)=>s+toN(r[C.amt]),0);
+      const tq = rows.reduce((s,r)=>s+toN(r[C.qty]),0);
+      const cus = new Set(rows.map(r=>String(r[C.cus]||'').trim()).filter(Boolean)).size;
+
+      let extraHtml = '';
+      if (tag.type === 'brd') {
+        const pmap = {};
+        rows.forEach(r=>{
+          const prd  = String(r[C.prd] ||'').trim();
+          const code = String(r[C.code]||'').trim();
+          if(!pmap[prd]) pmap[prd]={prd, code, amt:0, qty:0};
+          if(code && !pmap[prd].code) pmap[prd].code = code;
+          pmap[prd].amt+=toN(r[C.amt]); pmap[prd].qty+=toN(r[C.qty]);
+        });
+        const prods = Object.values(pmap).sort((a,b)=>b.amt-a.amt);
+        const tid = `brd_${idx}`;
+        const brdHasLast = !!(hasLast && lastRows.length);
+        _prdTbls[tid] = {prods, col:'amt', dir:-1, view:'amt', tags:[], _matches:[], rows, lastRows, hasLast: brdHasLast};
+        brdIds.push(tid);
+        extraHtml = `<div style="padding:0 16px 14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px">
+            <div class="sr-sub" style="margin:0">产品明细</div>
+            <div class="metric-tabs" id="prd-vtabs-${tid}">
+              <button class="metric-btn active" onclick="switchPrdView('${tid}','amt')">金额</button>
+              <button class="metric-btn" onclick="switchPrdView('${tid}','qty')">数量</button>
+            </div>
+          </div>
+          <div style="position:relative" id="pf-wrap-${tid}">
+            <input id="pf-inp-${tid}" class="f-input" autocomplete="off"
+              placeholder="搜索产品名称，可多选…"
+              oninput="onPfInput('${tid}')"
+              style="display:block;width:100%;margin-bottom:0">
+            <div id="pf-drop-${tid}" class="ac-drop"></div>
+          </div>
+          <div id="pf-tags-${tid}" style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 8px;min-height:4px"></div>
+          <div class="tbl-wrap"><table class="dt">
+            <thead id="prd-thead-${tid}"></thead>
+            <tbody id="prd-tb-${tid}"></tbody>
+            <tfoot id="prd-ft-${tid}"></tfoot>
+          </table></div>
+        </div>`;
+      }
+
+      html += `<div class="sr-group">
+        <div class="sr-head">
+          <span class="sr-name">${esc(tag.val)} <span class="sr-tag">[${tl[tag.type]}]</span></span>
+          <span class="sr-stat">今年金额：<strong>${fmtWu(ta)}</strong></span>
+          <span class="sr-stat">今年数量：<strong>${fmtQ(tq)} ㎡</strong></span>
+          <span class="sr-stat">${cus} 个客户</span>
+        </div>
+        <div class="sr-body">
+          <div><div class="sr-sub">金额分析</div>${mkYoYTbl(rows,lastRows,ta,tq,true)}</div>
+          <div><div class="sr-sub">数量分析（㎡）</div>${mkYoYTbl(rows,lastRows,ta,tq,false)}</div>
+        </div>
+        ${extraHtml}
+      </div>`;
+    });
+
+    box.innerHTML = html;
+    brdIds.forEach(id => renderPrdTable(id));
+    return;
+  }
+
+  // ── Per-customer view ──
+  _cusDetails = {};
   const byCus = {};
   matched.forEach(r => {
     const k=String(r[C.cus]||'').trim()||'（未知客户）';
@@ -671,61 +930,47 @@ function runSearch() {
     <strong style="color:#1a73e8">${sorted.length}</strong> 个客户
   </div>`;
 
-  sorted.forEach(([cus, d]) => {
+  if (S.searchTags.length > 1) {
+    const totalTa = matched.reduce((s,r)=>s+toN(r[C.amt]),0);
+    const totalTq = matched.reduce((s,r)=>s+toN(r[C.qty]),0);
+    html += `<div class="sr-group" style="border:2px solid #1a73e8;margin-bottom:16px">
+      <div class="sr-head" style="background:linear-gradient(90deg,#e8f0fe,#f5f8ff)">
+        <span class="sr-name" style="color:#1a73e8">合计（全部 ${S.searchTags.length} 项）</span>
+        <span class="sr-stat">今年金额：<strong>${fmtWu(totalTa)}</strong></span>
+        <span class="sr-stat">今年数量：<strong>${fmtQ(totalTq)} ㎡</strong></span>
+        <span class="sr-stat">${sorted.length} 个客户</span>
+      </div>
+      <div class="sr-body">
+        <div><div class="sr-sub">金额分析</div>${mkYoYTbl(matched,matchedLast,totalTa,totalTq,true)}</div>
+        <div><div class="sr-sub">数量分析（㎡）</div>${mkYoYTbl(matched,matchedLast,totalTa,totalTq,false)}</div>
+      </div>
+    </div>`;
+  }
+
+  sorted.forEach(([cus, d], idx) => {
     const rows=d.rows, lastRows=d.lastRows;
     const ind=(rows.find(r=>r[C.ind])||{})[C.ind]||'';
     const ta=rows.reduce((s,r)=>s+toN(r[C.amt]),0);
     const tq=rows.reduce((s,r)=>s+toN(r[C.qty]),0);
-    const m3 = hasLast ? compute3(rows, lastRows, info) : null;
 
-    // Product map
     const pmap={};
     rows.forEach(r=>{
-      const k=`${String(r[C.brd]||'').trim()}|||${String(r[C.prd]||'').trim()}`;
-      if(!pmap[k]) pmap[k]={brd:String(r[C.brd]||'').trim(),prd:String(r[C.prd]||'').trim(),amt:0,qty:0};
+      const brd  = String(r[C.brd] ||'').trim();
+      const prd  = String(r[C.prd] ||'').trim();
+      const code = String(r[C.code]||'').trim();
+      const k = code || `${brd}|||${prd}`;
+      if(!pmap[k]) pmap[k]={brd, prd, code, amt:0, qty:0};
+      if(code && !pmap[k].code) pmap[k].code = code;
       pmap[k].amt+=toN(r[C.amt]); pmap[k].qty+=toN(r[C.qty]);
     });
     const prods=Object.values(pmap).sort((a,b)=>b.amt-a.amt);
-
-    const mkYoYTbl = (isAmt) => {
-      const u = isAmt ? '万' : '㎡';
-      const fmt = isAmt ? v=>fmtW(v) : v=>fmtQ(v);
-      const cv = (metric, which) => {
-        if (!m3) return isAmt ? ta/10000 : tq;
-        const d = m3[metric][which];
-        return isAmt ? d.amt/10000 : d.qty;
-      };
-      const rows3 = hasLast ? [
-        ['累计同比', 'cumul',  info.periodLabel],
-        [`当月同比`, 'latest', info.latestLabel],
-        ['月均同比', 'avg',    '月均'],
-      ] : [];
-
-      let tbody='';
-      if (hasLast) {
-        rows3.forEach(([lbl, key, period]) => {
-          const cv2=cv(key,'c'), lv2=cv(key,'l');
-          const p=pct(cv2,lv2);
-          tbody+=`<tr>
-            <td>${lbl}<span style="color:#aaa;font-size:11px;margin-left:4px">(${period})</span></td>
-            <td class="num">${fmt(cv2)}</td>
-            <td class="num">${fmt(lv2)}</td>
-            <td class="num">${pctHtml(p)}</td>
-          </tr>`;
-        });
-      } else {
-        tbody=`<tr><td>累计</td><td class="num">${fmt(isAmt?ta/10000:tq)}</td></tr>`;
-      }
-
-      return `<div class="tbl-wrap"><table class="dt">
-        <thead><tr>
-          <th>同比口径</th>
-          <th class="num">今年(${u})</th>
-          ${hasLast?`<th class="num">去年(${u})</th><th class="num">增减</th>`:''}
-        </tr></thead>
-        <tbody>${tbody}</tbody>
-      </table></div>`;
-    };
+    const cdId=`cd_${idx}`;
+    const cusHasLast = hasLast && !!info;
+    _cusDetails[cdId]={prods, rows, lastRows, hasLast: cusHasLast};
+    const brands=[...new Set(prods.map(p=>p.brd).filter(Boolean))].sort();
+    const yoyHead = cusHasLast
+      ? `<th class="num" style="white-space:nowrap">累计同比</th><th class="num" style="white-space:nowrap">当月同比</th><th class="num" style="white-space:nowrap">月均同比</th>`
+      : '';
 
     html+=`<div class="sr-group">
       <div class="sr-head">
@@ -734,38 +979,333 @@ function runSearch() {
         <span class="sr-stat">今年数量：<strong>${fmtQ(tq)} ㎡</strong></span>
       </div>
       <div class="sr-body">
-        <div><div class="sr-sub">金额分析</div>${mkYoYTbl(true)}</div>
-        <div><div class="sr-sub">数量分析（㎡）</div>${mkYoYTbl(false)}</div>
+        <div><div class="sr-sub">金额分析</div>${mkYoYTbl(rows,lastRows,ta,tq,true)}</div>
+        <div><div class="sr-sub">数量分析（㎡）</div>${mkYoYTbl(rows,lastRows,ta,tq,false)}</div>
       </div>
       <div style="padding:0 16px 14px">
         <div class="sr-sub" style="margin-bottom:7px">购买产品明细</div>
+        <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;align-items:center">
+          <select id="cd-brd-${cdId}" onchange="renderCusDetail('${cdId}')"
+            style="padding:5px 10px;border:1px solid #d0d7e8;border-radius:6px;font-size:12px;outline:none;font-family:inherit;background:#fff">
+            <option value="">全部品牌</option>
+            ${brands.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('')}
+          </select>
+          <input id="cd-prd-${cdId}" class="f-input" placeholder="筛选产品名称…"
+            oninput="renderCusDetail('${cdId}')"
+            style="flex:1;min-width:140px;margin:0">
+        </div>
         <div class="tbl-wrap"><table class="dt">
-          <thead><tr><th>品牌</th><th>产品名称</th><th class="num">金额(万)</th><th class="num">数量(㎡)</th></tr></thead>
-          <tbody>
-            ${prods.map(p=>`<tr>
-              <td style="white-space:nowrap">${esc(p.brd)}</td>
-              <td title="${esc(p.prd)}" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.prd)}</td>
-              <td class="num">${fmtW(p.amt)}</td>
-              <td class="num">${fmtQ(p.qty)}</td>
-            </tr>`).join('')}
-          </tbody>
+          <thead><tr><th>品牌</th><th>产品名称</th><th class="num">今年金额(万)</th><th class="num">今年数量(㎡)</th>${yoyHead}</tr></thead>
+          <tbody id="cd-body-${cdId}"></tbody>
+          <tfoot id="cd-foot-${cdId}"></tfoot>
         </table></div>
       </div>
     </div>`;
   });
 
   box.innerHTML = html;
+  Object.keys(_cusDetails).forEach(id => renderCusDetail(id));
 }
 
-// close dropdown on outside click
+function renderCusDetail(id) {
+  const st = _cusDetails[id];
+  if (!st) return;
+  const brdFilt = document.getElementById('cd-brd-' + id)?.value || '';
+  const prdQ    = (document.getElementById('cd-prd-' + id)?.value || '').toLowerCase();
+
+  let prods = st.prods;
+  if (brdFilt) prods = prods.filter(p => p.brd === brdFilt);
+  if (prdQ)    prods = prods.filter(p => p.prd.toLowerCase().includes(prdQ));
+
+  const tbody = document.getElementById('cd-body-' + id);
+  const tfoot = document.getElementById('cd-foot-' + id);
+  if (!tbody || !tfoot) return;
+
+  const info = st.hasLast ? getGlobalInfo() : null;
+  const cols = st.hasLast && info ? 7 : 4;
+
+  const matchCdR = (rows, p) => rows.filter(r =>
+    p.code
+      ? String(r[C.code]||'').trim() === p.code
+      : String(r[C.brd]||'').trim() === p.brd && String(r[C.prd]||'').trim() === p.prd
+  );
+
+  tbody.innerHTML = prods.length
+    ? prods.map(p => {
+        let yoyCells = '';
+        if (st.hasLast && info) {
+          const pCurr = matchCdR(st.rows, p);
+          const pLast = matchCdR(st.lastRows, p);
+          const m3 = compute3(pCurr, pLast, info);
+          yoyCells = `<td class="num">${pctHtml(pct(m3.cumul.c.amt, m3.cumul.l.amt))}</td>
+            <td class="num">${pctHtml(pct(m3.latest.c.amt, m3.latest.l.amt))}</td>
+            <td class="num">${pctHtml(pct(m3.avg.c.amt, m3.avg.l.amt))}</td>`;
+        }
+        return `<tr>
+          <td style="white-space:nowrap">${esc(p.brd)}</td>
+          <td title="${esc(p.prd)}" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.prd)}</td>
+          <td class="num">${fmtW(p.amt)}</td>
+          <td class="num">${fmtQ(p.qty)}</td>
+          ${yoyCells}
+        </tr>`;
+      }).join('')
+    : `<tr><td colspan="${cols}" style="text-align:center;color:#bbb;padding:12px">无匹配产品</td></tr>`;
+
+  if (prods.length > 0) {
+    const sumAmt = prods.reduce((s, p) => s + p.amt, 0);
+    const sumQty = prods.reduce((s, p) => s + p.qty, 0);
+    let yoyTotals = '';
+    if (st.hasLast && info) {
+      const fCurr = prods.flatMap(p => matchCdR(st.rows, p));
+      const fLast = prods.flatMap(p => matchCdR(st.lastRows, p));
+      const m3t = compute3(fCurr, fLast, info);
+      yoyTotals = `<td class="num" style="padding:7px 12px">${pctHtml(pct(m3t.cumul.c.amt, m3t.cumul.l.amt))}</td>
+        <td class="num" style="padding:7px 12px">${pctHtml(pct(m3t.latest.c.amt, m3t.latest.l.amt))}</td>
+        <td class="num" style="padding:7px 12px">${pctHtml(pct(m3t.avg.c.amt, m3t.avg.l.amt))}</td>`;
+    }
+    const label = prods.length > 1 ? `合计（${prods.length} 个产品）` : '合计';
+    tfoot.innerHTML = `<tr style="font-weight:700;background:#f0f4ff;border-top:2px solid #d0d7e8">
+      <td colspan="2" style="padding:7px 12px;color:#555">${label}</td>
+      <td class="num" style="padding:7px 12px;color:#1a73e8">${fmtW(sumAmt)}</td>
+      <td class="num" style="padding:7px 12px;color:#1a73e8">${fmtQ(sumQty)}</td>
+      ${yoyTotals}
+    </tr>`;
+  } else {
+    tfoot.innerHTML = '';
+  }
+}
+
+function switchPrdView(tid, view) {
+  const st = _prdTbls[tid]; if (!st) return;
+  st.view = view;
+  st.col = view === 'qty' ? 'qty' : 'amt';
+  st.dir = -1;
+  renderPrdTable(tid);
+}
+
+function renderPrdTable(tid) {
+  const st = _prdTbls[tid]; if (!st) return;
+  const isAmt = st.view !== 'qty';
+  const info = st.hasLast ? getGlobalInfo() : null;
+  const hasYoY = st.hasLast && !!info;
+
+  // Toggle button state
+  const tabs = document.getElementById('prd-vtabs-'+tid);
+  if (tabs) tabs.querySelectorAll('.metric-btn').forEach((b,i)=>b.classList.toggle('active', isAmt ? i===0 : i===1));
+
+  // Dynamic thead
+  const thead = document.getElementById('prd-thead-'+tid);
+  if (thead) {
+    const mainLabel = isAmt ? '今年金额(万)' : '今年数量(㎡)';
+    const mainKey   = isAmt ? 'amt' : 'qty';
+    const sortCls   = (k) => `sth${st.col===k ? (st.dir===-1?' sd':' sa') : ''}`;
+    const yoyHead   = hasYoY
+      ? `<th class="num" style="white-space:nowrap">${isAmt ? '去年金额(万)' : '去年数量(㎡)'}</th>
+         <th class="num" style="white-space:nowrap">累计同比</th>
+         <th class="num" style="white-space:nowrap">当月同比</th>
+         <th class="num" style="white-space:nowrap">月均同比</th>`
+      : '';
+    thead.innerHTML = `<tr>
+      <th id="prd-th-prd-${tid}" class="${sortCls('prd')} sth" onclick="sortPrdTable('${tid}','prd')">产品名称</th>
+      <th id="prd-th-${mainKey}-${tid}" class="${sortCls(mainKey)} num" onclick="sortPrdTable('${tid}','${mainKey}')">${mainLabel}</th>
+      ${yoyHead}
+    </tr>`;
+  }
+
+  // Filter & sort rows
+  let prods = st.tags.length ? st.prods.filter(p=>st.tags.includes(p.prd)) : st.prods;
+  prods = [...prods].sort((a,b)=>{
+    if(st.col==='prd') return st.dir*a.prd.localeCompare(b.prd,'zh');
+    return st.dir*(a[st.col]-b[st.col]);
+  });
+
+  const tbody = document.getElementById('prd-tb-'+tid); if (!tbody) return;
+  const cols = hasYoY ? 5 : 2;
+  const matchR = (rows, p) => rows.filter(r =>
+    p.code
+      ? String(r[C.code]||'').trim() === p.code
+      : String(r[C.prd] ||'').trim() === p.prd
+  );
+
+  tbody.innerHTML = prods.length
+    ? prods.map(p => {
+        let yoyCells = '';
+        if (hasYoY) {
+          const pCurr = matchR(st.rows, p);
+          const pLast = matchR(st.lastRows, p);
+          const m3 = compute3(pCurr, pLast, info);
+          if (isAmt) {
+            yoyCells = `<td class="num">${fmtW(m3.cumul.l.amt)}</td>
+              <td class="num">${pctHtml(pct(m3.cumul.c.amt, m3.cumul.l.amt))}</td>
+              <td class="num">${pctHtml(pct(m3.latest.c.amt, m3.latest.l.amt))}</td>
+              <td class="num">${pctHtml(pct(m3.avg.c.amt, m3.avg.l.amt))}</td>`;
+          } else {
+            yoyCells = `<td class="num">${fmtQ(m3.cumul.l.qty)}</td>
+              <td class="num">${pctHtml(pct(m3.cumul.c.qty, m3.cumul.l.qty))}</td>
+              <td class="num">${pctHtml(pct(m3.latest.c.qty, m3.latest.l.qty))}</td>
+              <td class="num">${pctHtml(pct(m3.avg.c.qty, m3.avg.l.qty))}</td>`;
+          }
+        }
+        const mainVal = isAmt ? `<td class="num">${fmtW(p.amt)}</td>` : `<td class="num">${fmtQ(p.qty)}</td>`;
+        return `<tr><td title="${esc(p.prd)}">${esc(p.prd)}</td>${mainVal}${yoyCells}</tr>`;
+      }).join('')
+    : `<tr><td colspan="${cols+1}" style="text-align:center;color:#bbb;padding:12px">无匹配产品</td></tr>`;
+
+  // Tfoot
+  const tfoot = document.getElementById('prd-ft-'+tid); if (!tfoot) return;
+  if (!prods.length) { tfoot.innerHTML=''; return; }
+  const sumVal = isAmt ? prods.reduce((s,p)=>s+p.amt,0) : prods.reduce((s,p)=>s+p.qty,0);
+  const fmtSum = isAmt ? fmtW(sumVal) : fmtQ(sumVal);
+  const label = st.tags.length ? `已选合计（${prods.length} 个产品）` : `合计（${prods.length} 个产品）`;
+  let yoyTotals = '';
+  if (hasYoY) {
+    const fCurr = prods.flatMap(p=>matchR(st.rows, p));
+    const fLast = prods.flatMap(p=>matchR(st.lastRows, p));
+    const m3t = compute3(fCurr, fLast, info);
+    if (isAmt) {
+      yoyTotals = `<td class="num" style="padding:7px 12px">${fmtW(m3t.cumul.l.amt)}</td>
+        <td class="num" style="padding:7px 12px">${pctHtml(pct(m3t.cumul.c.amt, m3t.cumul.l.amt))}</td>
+        <td class="num" style="padding:7px 12px">${pctHtml(pct(m3t.latest.c.amt, m3t.latest.l.amt))}</td>
+        <td class="num" style="padding:7px 12px">${pctHtml(pct(m3t.avg.c.amt, m3t.avg.l.amt))}</td>`;
+    } else {
+      yoyTotals = `<td class="num" style="padding:7px 12px">${fmtQ(m3t.cumul.l.qty)}</td>
+        <td class="num" style="padding:7px 12px">${pctHtml(pct(m3t.cumul.c.qty, m3t.cumul.l.qty))}</td>
+        <td class="num" style="padding:7px 12px">${pctHtml(pct(m3t.latest.c.qty, m3t.latest.l.qty))}</td>
+        <td class="num" style="padding:7px 12px">${pctHtml(pct(m3t.avg.c.qty, m3t.avg.l.qty))}</td>`;
+    }
+  }
+  tfoot.innerHTML = `<tr style="font-weight:700;background:#f0f4ff;border-top:2px solid #d0d7e8">
+    <td style="padding:7px 12px;color:#555">${label}</td>
+    <td class="num" style="padding:7px 12px;color:#1a73e8">${fmtSum}</td>
+    ${yoyTotals}
+  </tr>`;
+}
+
+function onPfInput(tid) {
+  const st = _prdTbls[tid]; if (!st) return;
+  const q = (document.getElementById('pf-inp-'+tid)?.value||'').trim().toLowerCase();
+  const dd = document.getElementById('pf-drop-'+tid); if (!dd) return;
+  if (!q) { dd.style.display='none'; return; }
+  const already = new Set(st.tags);
+  st._matches = st.prods.filter(p=>p.prd.toLowerCase().includes(q)&&!already.has(p.prd)).slice(0,20);
+  if (!st._matches.length) { dd.style.display='none'; return; }
+  dd.innerHTML = st._matches.map((p,i)=>
+    `<div class="ac-item" onmousedown="event.preventDefault()" onclick="addPfTag('${tid}',${i})">
+      <span>${esc(p.prd)}</span>
+      <span style="color:#aaa;font-size:11px;margin-left:auto;padding-left:12px">${fmtW(p.amt)} 万</span>
+    </div>`
+  ).join('');
+  dd.style.display='block';
+}
+
+function addPfTag(tid, idx) {
+  const st = _prdTbls[tid]; if (!st) return;
+  const p = st._matches?.[idx]; if (!p) return;
+  if (!st.tags.includes(p.prd)) st.tags.push(p.prd);
+  const inp = document.getElementById('pf-inp-'+tid);
+  if (inp) inp.value = '';
+  const dd = document.getElementById('pf-drop-'+tid);
+  if (dd) dd.style.display = 'none';
+  _renderPfTags(tid);
+  renderPrdTable(tid);
+}
+
+function removePfTag(tid, idx) {
+  const st = _prdTbls[tid]; if (!st) return;
+  st.tags.splice(idx, 1);
+  _renderPfTags(tid);
+  renderPrdTable(tid);
+}
+
+function _renderPfTags(tid) {
+  const st = _prdTbls[tid]; if (!st) return;
+  const wrap = document.getElementById('pf-tags-'+tid); if (!wrap) return;
+  wrap.innerHTML = '';
+  if (!st.tags.length) return;
+  st.tags.forEach((t, i) => {
+    const span = document.createElement('span');
+    span.className = 'tag prd';
+    span.innerHTML = `${esc(t)} <span class="tag-x" onclick="removePfTag('${tid}',${i})">×</span>`;
+    wrap.appendChild(span);
+  });
+  const btn = document.createElement('button');
+  btn.className = 'btn-sm'; btn.textContent = '清除'; btn.style.marginLeft = '4px';
+  btn.onclick = () => { st.tags=[]; _renderPfTags(tid); renderPrdTable(tid); };
+  wrap.appendChild(btn);
+}
+
+function sortPrdTable(tid, col) {
+  const st = _prdTbls[tid];
+  if (!st) return;
+  if (st.col===col) st.dir*=-1; else {st.col=col; st.dir=-1;}
+  renderPrdTable(tid);
+}
+
+// close dropdowns on outside click
 document.addEventListener('click', e => {
   const wrap=document.getElementById('acWrap');
   if(wrap&&!wrap.contains(e.target)) document.getElementById('acDrop').style.display='none';
+  document.querySelectorAll('[id^="pf-wrap-"]').forEach(w=>{
+    if(!w.contains(e.target)){
+      const dd=w.querySelector('[id^="pf-drop-"]');
+      if(dd) dd.style.display='none';
+    }
+  });
 });
 
 // ═══════════════════════════════════════════════
 //  YoY SECTION
 // ═══════════════════════════════════════════════
+function populateYoYKeys() {
+  const curr=filterPer(S.curr), last=filterPer(S.last);
+  const isCus=S.tab==='cus';
+  const kFn=isCus?r=>String(r[C.cus]||'').trim():r=>String(r[C.brd]||'').trim();
+  const keys=[...new Set([...curr,...last].map(kFn).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh'));
+  _yoyKeyOptions=keys.map(k=>({key:k}));
+  const inp=document.getElementById('yoyKeyInput');
+  if(inp) inp.placeholder=isCus?'输入客户名称筛选…':'输入品牌名称筛选…';
+  const lbl=document.getElementById('yoyKeyLbl');
+  if(lbl) lbl.textContent=isCus?'客户':'品牌';
+  const validSet=new Set(keys);
+  S.yoyKeyTags=S.yoyKeyTags.filter(t=>validSet.has(t.key));
+  renderYoYKeyTags();
+}
+
+function onYoYKeyInput() {
+  const q=(document.getElementById('yoyKeyInput')?.value||'').toLowerCase().trim();
+  const drop=document.getElementById('yoyKeyDrop');
+  const selected=new Set(S.yoyKeyTags.map(t=>t.key));
+  const matches=_yoyKeyOptions.filter(o=>!selected.has(o.key)&&(!q||o.key.toLowerCase().includes(q)));
+  if(!matches.length){drop.style.display='none';return;}
+  drop.innerHTML=matches.map((o,i)=>`<div class="ac-item" onmousedown="event.preventDefault()" onclick="addYoYKeyTag(${i})">${esc(o.key)}</div>`).join('');
+  drop.style.display='block';
+  drop._matches=matches;
+}
+
+function addYoYKeyTag(i) {
+  const drop=document.getElementById('yoyKeyDrop');
+  const o=(drop._matches||[])[i]; if(!o) return;
+  if(!S.yoyKeyTags.some(t=>t.key===o.key)) S.yoyKeyTags.push({key:o.key});
+  drop.style.display='none';
+  const inp=document.getElementById('yoyKeyInput'); if(inp) inp.value='';
+  renderYoYKeyTags();
+  renderYoY();
+}
+
+function removeYoYKeyTag(i) {
+  S.yoyKeyTags.splice(i,1);
+  renderYoYKeyTags();
+  renderYoY();
+}
+
+function renderYoYKeyTags() {
+  const wrap=document.getElementById('yoyKeyTagsWrap'); if(!wrap) return;
+  wrap.innerHTML=S.yoyKeyTags.map((t,i)=>
+    `<span style="display:inline-flex;align-items:center;gap:4px;background:#e8f0fe;color:#1a73e8;padding:3px 8px;border-radius:12px;font-size:12px">${esc(t.key)}<span class="tag-x" onclick="removeYoYKeyTag(${i})">×</span></span>`
+  ).join('');
+  wrap.style.marginTop=S.yoyKeyTags.length?'6px':'0';
+}
+
 function populateYoYBrds() {
   const curr=filterPer(S.curr);
   const brands=[...new Set(curr.map(r=>String(r[C.brd]||'').trim()).filter(Boolean))].sort();
@@ -774,20 +1314,81 @@ function populateYoYBrds() {
   sel.innerHTML='<option value="">全部品牌</option>';
   brands.forEach(b=>{ const o=document.createElement('option'); o.value=o.textContent=b; sel.appendChild(o); });
   if(brands.includes(cur)) sel.value=cur;
+  populateYoYPrds();
+  populateYoYKeys();
+}
+
+function populateYoYPrds() {
+  const curr=filterPer(S.curr);
+  const brdFilt=document.getElementById('yoyBrdSel')?.value||'';
+  const row=document.getElementById('yoyPrdCol');
+  if(!row) return;
+  const show=S.tab==='cus'&&!!brdFilt;
+  row.style.display=show?'':'none';
+  if(!show){ S.yoyPrdTags=[]; _yoyPrdOptions=[]; renderYoYPrdTags(); return; }
+  const brdRows=curr.filter(r=>String(r[C.brd]||'').trim()===brdFilt);
+  const prdMap=new Map();
+  brdRows.forEach(r=>{
+    const prd=String(r[C.prd]||'').trim();
+    const code=String(r[C.code]||'').trim();
+    const key=code||prd;
+    if(prd&&!prdMap.has(key)) prdMap.set(key,prd);
+  });
+  _yoyPrdOptions=[...prdMap.entries()].sort((a,b)=>a[1].localeCompare(b[1],'zh')).map(([key,prd])=>({key,prd}));
+  S.yoyPrdTags=[];
+  renderYoYPrdTags();
+}
+
+function onYoYPrdInput() {
+  const q=(document.getElementById('yoyPrdInput')?.value||'').toLowerCase().trim();
+  const drop=document.getElementById('yoyPrdDrop');
+  const selected=new Set(S.yoyPrdTags.map(t=>t.key));
+  const matches=_yoyPrdOptions.filter(o=>!selected.has(o.key)&&(!q||o.prd.toLowerCase().includes(q)));
+  if(!matches.length){drop.style.display='none';return;}
+  drop.innerHTML=matches.map((o,i)=>`<div class="ac-item" onmousedown="event.preventDefault()" onclick="addYoYPrdTag(${i},'${q}')">${esc(o.prd)}</div>`).join('');
+  drop.style.display='block';
+  drop._matches=matches;
+}
+
+function addYoYPrdTag(i, q) {
+  const drop=document.getElementById('yoyPrdDrop');
+  const matches=drop._matches||[];
+  const o=matches[i]; if(!o) return;
+  if(!S.yoyPrdTags.some(t=>t.key===o.key)) S.yoyPrdTags.push({key:o.key,prd:o.prd});
+  drop.style.display='none';
+  const inp=document.getElementById('yoyPrdInput'); if(inp) inp.value='';
+  renderYoYPrdTags();
+  renderYoY();
+}
+
+function removeYoYPrdTag(i) {
+  S.yoyPrdTags.splice(i,1);
+  renderYoYPrdTags();
+  renderYoY();
+}
+
+function renderYoYPrdTags() {
+  const wrap=document.getElementById('yoyPrdTags'); if(!wrap) return;
+  wrap.innerHTML=S.yoyPrdTags.map((t,i)=>
+    `<span class="tag" style="display:inline-flex;align-items:center;gap:4px;background:#e8f0fe;color:#1a73e8;padding:3px 8px;border-radius:12px;font-size:12px">${esc(t.prd)}<span class="tag-x" onclick="removeYoYPrdTag(${i})">×</span></span>`
+  ).join('');
 }
 
 function switchTab(tab) {
   S.tab=tab;
+  S.yoyKeyTags=[];
+  S.yoyPrdTags=[];
   document.querySelectorAll('#sec-yoy .tab-btn').forEach((b,i)=>b.classList.toggle('active',(i===0&&tab==='cus')||(i===1&&tab==='brd')));
   const isCus=tab==='cus';
-  document.getElementById('yoyBrdLbl').style.display=isCus?'':'none';
-  document.getElementById('yoyBrdSel').style.display=isCus?'':'none';
+  document.getElementById('yoyBrdCol').style.display=isCus?'':'none';
+  populateYoYKeys();
+  populateYoYPrds();
   renderYoY();
 }
 
-function switchMetric(m) {
-  S.metric=m;
-  document.querySelectorAll('.metric-btn').forEach((b,i)=>b.classList.toggle('active',(i===0&&m==='cumul')||(i===1&&m==='latest')||(i===2&&m==='avg')));
+function switchYoYView(v) {
+  S.yoyView = v;
+  document.querySelectorAll('#yoy-view-btns .metric-btn').forEach((b,i)=>b.classList.toggle('active', v==='amt'?i===0:i===1));
   renderYoY();
 }
 
@@ -798,17 +1399,30 @@ function renderYoY() {
   const info=getGlobalInfo();
   if(!info) return;
 
+  const isAmt = S.yoyView !== 'qty';
+  const u = isAmt ? '万' : '㎡';
+  const fmt = isAmt ? v=>fmtW(v) : v=>fmtQ(v);
+  const gv = (d, metric, isC) => isAmt ? d[metric][isC?'c':'l'].amt : d[metric][isC?'c':'l'].qty;
+  const gp = (d, metric) => isAmt ? pct(d[metric].c.amt, d[metric].l.amt) : pct(d[metric].c.qty, d[metric].l.qty);
+
   const isCus=S.tab==='cus';
-  const searchQ=(document.getElementById('yoySearch')?.value||'').toLowerCase().trim();
   const brdFilt=isCus?(document.getElementById('yoyBrdSel')?.value||''):'';
 
-  document.getElementById('yoyBrdLbl').style.display=isCus?'':'none';
-  document.getElementById('yoyBrdSel').style.display=isCus?'':'none';
+  document.getElementById('yoyBrdCol').style.display=isCus?'':'none';
 
   let fCurr=curr, fLast=last;
   if(brdFilt){
     fCurr=curr.filter(r=>String(r[C.brd]||'').trim()===brdFilt);
     fLast=last.filter(r=>String(r[C.brd]||'').trim()===brdFilt);
+  }
+  if(isCus&&S.yoyPrdTags.length){
+    const matchPrd=r=>{
+      const code=String(r[C.code]||'').trim();
+      const prd=String(r[C.prd]||'').trim();
+      return S.yoyPrdTags.some(t=>code?code===t.key:prd===t.key);
+    };
+    fCurr=fCurr.filter(matchPrd);
+    fLast=fLast.filter(matchPrd);
   }
 
   const kFn=isCus?r=>String(r[C.cus]||'').trim():r=>String(r[C.brd]||'').trim();
@@ -821,55 +1435,89 @@ function renderYoY() {
       const m=compute3(cR, lR, info);
       return {k, m};
     })
-    .filter(x=>!searchQ||x.k.toLowerCase().includes(searchQ))
-    .sort((a,b)=>b.m[S.metric].c.amt-a.m[S.metric].c.amt);
+    .filter(x=>{
+      if(S.yoyKeyTags.length&&!S.yoyKeyTags.some(t=>t.key===x.k)) return false;
+      return gv(x.m,'cumul',true)!==0||gv(x.m,'cumul',false)!==0;
+    })
+    .sort((a,b)=>gv(b.m,'cumul',true)-gv(a.m,'cumul',true));
 
-  const periodSubtitle={
-    cumul:`累计（今年 ${info.periodLabel} vs 去年 ${info.periodLabel}）`,
-    latest:`当月（今年 ${info.latestLabel} vs 去年 ${info.lLatestLabel}）`,
-    avg:`月均（今年周期共 ${info.nM} 个月）`,
-  }[S.metric];
-
-  const col=isCus?'客户名称':'品牌名称';
+  const colLabel=isCus?'客户名称':'品牌名称';
   const content=document.getElementById('yoy-content');
   if(!rows.length){content.innerHTML='<div class="empty">暂无数据</div>';return;}
 
+  const subtitle=`累计 ${info.periodLabel} | 当月 ${info.latestLabel} vs ${info.lLatestLabel} | 月均（共 ${info.nM} 个月）`;
+
+  const sum=(metric,isC)=>rows.reduce((s,r)=>s+gv(r.m,metric,isC),0);
+  const tC1=sum('cumul',true), tL1=sum('cumul',false);
+  const tC2=sum('latest',true),tL2=sum('latest',false);
+  const tC3=sum('avg',true),   tL3=sum('avg',false);
+
   content.innerHTML=`
-    <div style="font-size:12px;color:#888;margin-bottom:10px">📅 ${periodSubtitle}</div>
+    <div style="font-size:12px;color:#888;margin-bottom:10px">📅 ${subtitle}</div>
     <div class="tbl-wrap"><table class="dt">
       <thead>
         <tr>
-          <th rowspan="2" style="vertical-align:middle;min-width:120px">${col}</th>
-          <th colspan="3" class="grp">金额</th>
-          <th colspan="3" class="grp">数量（㎡）</th>
+          <th rowspan="2" style="vertical-align:middle;min-width:120px">${colLabel}</th>
+          <th colspan="3" class="grp">累计（${info.periodLabel}）</th>
+          <th colspan="3" class="grp">当月（${info.latestLabel}）</th>
+          <th colspan="3" class="grp">月均</th>
+          <th rowspan="2" style="vertical-align:middle;min-width:150px;font-weight:600">原因分析</th>
         </tr>
         <tr>
-          <th class="num sth" onclick="sortYoY(this,1)" data-dir="">今年(万)</th>
-          <th class="num sth" onclick="sortYoY(this,2)" data-dir="">去年(万)</th>
+          <th class="num sth" onclick="sortYoY(this,1)" data-dir="">今年(${u})</th>
+          <th class="num sth" onclick="sortYoY(this,2)" data-dir="">去年(${u})</th>
           <th class="num sth" onclick="sortYoY(this,3)" data-dir="">增减</th>
-          <th class="num sth" onclick="sortYoY(this,4)" data-dir="">今年(㎡)</th>
-          <th class="num sth" onclick="sortYoY(this,5)" data-dir="">去年(㎡)</th>
+          <th class="num sth" onclick="sortYoY(this,4)" data-dir="">今年(${u})</th>
+          <th class="num sth" onclick="sortYoY(this,5)" data-dir="">去年(${u})</th>
           <th class="num sth" onclick="sortYoY(this,6)" data-dir="">增减</th>
+          <th class="num sth" onclick="sortYoY(this,7)" data-dir="">今年(${u})</th>
+          <th class="num sth" onclick="sortYoY(this,8)" data-dir="">去年(${u})</th>
+          <th class="num sth" onclick="sortYoY(this,9)" data-dir="">增减</th>
         </tr>
       </thead>
       <tbody id="yoyTbody">
+        <tr data-total="1" style="font-weight:600;background:#eef2fb;border-bottom:2px solid #b0bfdf">
+          <td>合计（${rows.length} 项）</td>
+          <td class="num">${fmt(tC1)}</td><td class="num">${fmt(tL1)}</td><td class="num">${pctHtml(pct(tC1,tL1))}</td>
+          <td class="num">${fmt(tC2)}</td><td class="num">${fmt(tL2)}</td><td class="num">${pctHtml(pct(tC2,tL2))}</td>
+          <td class="num">${fmt(tC3)}</td><td class="num">${fmt(tL3)}</td><td class="num">${pctHtml(pct(tC3,tL3))}</td>
+          <td></td>
+        </tr>
         ${rows.map(r=>{
-          const d=r.m[S.metric];
-          const ca=d.c.amt/10000, la=d.l.amt/10000;
-          const cq=d.c.qty, lq=d.l.qty;
-          const pa=pct(ca,la), pq=pct(cq,lq);
-          return `<tr>
-            <td>${esc(r.k)}</td>
-            <td class="num" data-v="${ca}">${ca.toFixed(2)}</td>
-            <td class="num" data-v="${la}">${la.toFixed(2)}</td>
-            <td class="num" data-v="${pa??''}">${pctHtml(pa)}</td>
-            <td class="num" data-v="${cq}">${fmtQ(cq)}</td>
-            <td class="num" data-v="${lq}">${fmtQ(lq)}</td>
-            <td class="num" data-v="${pq??''}">${pctHtml(pq)}</td>
+          const rk=`${S.tab}:${r.k}`;
+          const rc=S.yoyColors[rk]||'';
+          const rn=S.yoyNotes[rk]||'';
+          const d=r.m;
+          const [c1,l1,p1]=[gv(d,'cumul',true), gv(d,'cumul',false), gp(d,'cumul')];
+          const [c2,l2,p2]=[gv(d,'latest',true),gv(d,'latest',false),gp(d,'latest')];
+          const [c3,l3,p3]=[gv(d,'avg',true),   gv(d,'avg',false),   gp(d,'avg')];
+          return `<tr${rc?` style="background:${rc}"`:''}>
+            <td><span data-key="${esc(rk)}" onclick="cycleYoYColor(this)" title="点击标注颜色" style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${rc||'#ddd'};border:1px solid rgba(0,0,0,.15);cursor:pointer;margin-right:6px;vertical-align:middle;flex-shrink:0"></span>${esc(r.k)}</td>
+            <td class="num" data-v="${c1}">${fmt(c1)}</td>
+            <td class="num" data-v="${l1}">${fmt(l1)}</td>
+            <td class="num" data-v="${p1??''}">${pctHtml(p1)}</td>
+            <td class="num" data-v="${c2}">${fmt(c2)}</td>
+            <td class="num" data-v="${l2}">${fmt(l2)}</td>
+            <td class="num" data-v="${p2??''}">${pctHtml(p2)}</td>
+            <td class="num" data-v="${c3}">${fmt(c3)}</td>
+            <td class="num" data-v="${l3}">${fmt(l3)}</td>
+            <td class="num" data-v="${p3??''}">${pctHtml(p3)}</td>
+            <td style="min-width:150px"><input type="text" data-key="${esc(rk)}" value="${esc(rn)}" placeholder="填写原因…" oninput="S.yoyNotes[this.dataset.key]=this.value" style="border:none;background:transparent;width:100%;font-size:13px;outline:none;font-family:inherit;color:#444;padding:0"></td>
           </tr>`;
         }).join('')}
       </tbody>
     </table></div>`;
+}
+
+function cycleYoYColor(el) {
+  const key=el.dataset.key;
+  const colors=['','#fff9c4','#c8f7d4','#ffd5d5','#d5e8ff'];
+  const curr=S.yoyColors[key]||'';
+  const next=colors[(colors.indexOf(curr)+1)%colors.length];
+  S.yoyColors[key]=next;
+  const tr=el.closest('tr');
+  tr.style.background=next;
+  el.style.background=next||'#ddd';
 }
 
 function sortYoY(th, colIdx) {
@@ -881,7 +1529,8 @@ function sortYoY(th, colIdx) {
     if(h!==th){h.dataset.dir='';h.classList.remove('sa','sd');}
   });
   th.classList.toggle('sa',dir===1); th.classList.toggle('sd',dir===-1);
-  const rows=[...tbody.querySelectorAll('tr')];
+  const totalRow=tbody.querySelector('tr[data-total]');
+  const rows=[...tbody.querySelectorAll('tr:not([data-total])')];
   rows.sort((a,b)=>{
     const av=parseFloat(a.cells[colIdx]?.dataset.v);
     const bv=parseFloat(b.cells[colIdx]?.dataset.v);
@@ -889,6 +1538,7 @@ function sortYoY(th, colIdx) {
     if(isNaN(av)) return 1; if(isNaN(bv)) return -1;
     return (av-bv)*dir;
   });
+  if(totalRow) tbody.insertBefore(totalRow, tbody.firstChild);
   rows.forEach(r=>tbody.appendChild(r));
 }
 
@@ -917,11 +1567,21 @@ function renderAlerts(curr, last) {
       }).filter(x=>x.p!==null);
 
       if(!yoy.length) return;
-      const top10up=[...yoy].sort((a,b)=>b.p-a.p).slice(0,10);
-      const top10dn=[...yoy].sort((a,b)=>a.p-b.p).slice(0,10);
+      // 按金额变动量排序（非增幅%）
+      const growing   = yoy.filter(x=>x.ca>x.la).sort((a,b)=>(b.ca-b.la)-(a.ca-a.la));
+      const decreasing= yoy.filter(x=>x.ca<x.la).sort((a,b)=>(a.ca-a.la)-(b.ca-b.la));
+      const top10up   = growing.slice(0,10);
+      const top10dn   = decreasing.slice(0,10);
+      const totalGrowthAmt  = growing.reduce((s,x)=>s+(x.ca-x.la),0);
+      const totalDecreaseAmt= decreasing.reduce((s,x)=>s+(x.la-x.ca),0);
       const bid=brd.replace(/\W/g,'_');
 
-      const mkTbl=(data, isUp, tid)=>`
+      const mkTbl=(data, isUp, tid, totalBrandChange)=>{
+        const sumCa=data.reduce((s,r)=>s+r.ca,0);
+        const sumLa=data.reduce((s,r)=>s+r.la,0);
+        const sumChg=isUp ? data.reduce((s,r)=>s+(r.ca-r.la),0) : data.reduce((s,r)=>s+(r.la-r.ca),0);
+        const prop=totalBrandChange>0 ? sumChg/totalBrandChange*100 : null;
+        return `
         <input class="f-input" placeholder="筛选客户…" oninput="filterTbl(this,'${tid}')">
         <div class="tbl-wrap"><table class="dt" id="${tid}">
           <thead><tr>
@@ -938,7 +1598,19 @@ function renderAlerts(curr, last) {
               <td class="num" data-v="${r.p}"><span class="${isUp?'tag-up':'tag-down'}">${fmtP(r.p)}</span></td>
             </tr>`).join('')}
           </tbody>
+          <tfoot>
+            <tr style="font-weight:700;background:#f0f4ff;border-top:2px solid #d0d7e8">
+              <td style="color:#555">合计（${data.length} 客户）</td>
+              <td class="num" style="color:#1a73e8">${fmtW(sumCa)}</td>
+              <td class="num" style="color:#1a73e8">${fmtW(sumLa)}</td>
+              <td class="num">
+                <span class="${isUp?'tag-up':'tag-down'}">${isUp?'+':'−'}${fmtW(sumChg)}</span>
+                ${prop!==null?`<span style="font-size:11px;color:#888;display:block;margin-top:2px">占${isUp?'增长':'减少'}总额 ${prop.toFixed(1)}%</span>`:''}
+              </td>
+            </tr>
+          </tfoot>
         </table></div>`;
+      };
 
       html+=`<div class="brand-section">
         <div class="brand-hdr">🏷 ${esc(brd)}</div>
@@ -946,11 +1618,11 @@ function renderAlerts(curr, last) {
           <div class="alert-grid">
             <div class="abox green">
               <div class="a-title">🟢 增长前十客户</div>
-              ${mkTbl(top10up,true,`tup_${bid}`)}
+              ${mkTbl(top10up,true,`tup_${bid}`,totalGrowthAmt)}
             </div>
             <div class="abox red">
               <div class="a-title">🔴 下降前十客户</div>
-              ${mkTbl(top10dn,false,`tdn_${bid}`)}
+              ${mkTbl(top10dn,false,`tdn_${bid}`,totalDecreaseAmt)}
             </div>
           </div>
         </div>
@@ -1076,6 +1748,57 @@ function filterTbl(input, tblId) {
     tr.style.display=tr.textContent.toLowerCase().includes(q)?'':'none';
   });
 }
+
+// ═══════════════════════════════════════════════
+//  MOBILE VERSION EXPORT
+// ═══════════════════════════════════════════════
+function generateMobileVersion() {
+  if (!S.curr.length) { alert('请先上传今年数据'); return; }
+  try {
+    // Use the HTML source cached at startup (avoids fetch/file:// restrictions)
+    let src = _ORIGINAL_HTML;
+    // Remove previous injection if any
+    src = src.replace(/<script>window\.__PRELOADED__=[\s\S]*?<\/script>\n?/, '');
+    // Only keep columns used by the app to reduce file size
+    const KEEP = new Set(Object.values(C));
+    const slim = rows => rows.map(r => {
+      const o = {};
+      KEEP.forEach(k => { if (k in r) o[k] = r[k]; });
+      return o;
+    });
+    const payload = JSON.stringify({curr: slim(S.curr), last: slim(S.last)});
+    const inject = '<script>window.__PRELOADED__=' + payload + ';<\/script>';
+    src = src.replace('</head>', inject + '\n</head>');
+    const blob = new Blob([src], {type: 'text/html;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '销售看板_手机版.html';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 1000);
+  } catch(e) {
+    alert('生成失败：' + e.message);
+  }
+}
+
+// Startup: load preloaded data (mobile) or restore from IndexedDB (desktop)
+(function() {
+  if (!window.__PRELOADED__) { loadFilesFromDB(); return; }
+  const {curr, last} = window.__PRELOADED__;
+  if (curr && curr.length) {
+    S.curr = curr;
+    document.getElementById('fn-curr').innerHTML = `✅ 内嵌数据（${curr.length} 行）`;
+    document.getElementById('uc-curr').classList.add('loaded');
+  }
+  if (last && last.length) {
+    S.last = last;
+    document.getElementById('fn-last').innerHTML = `✅ 内嵌数据（${last.length} 行）`;
+    document.getElementById('uc-last').classList.add('loaded');
+  }
+  document.getElementById('preloaded-notice').style.display = '';
+  document.getElementById('upload-grid').style.display = 'none';
+  if (S.curr.length) { rebuildPersonnel(); render(); }
+})();
 </script>
 </body>
 </html>
